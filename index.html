@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon" href="logo.png">
   <link rel="apple-touch-icon" sizes="180x180" href="logo.png">
   
-  <!-- Custom Modern CSS (v6.1 Luxury Obsidian 3D + Vault Opening) -->
-  <link rel="stylesheet" href="style.css?v=6.1">
+  <!-- Custom Modern CSS (v7.2 Native App Navigation & Smart Autocomplete) -->
+  <link rel="stylesheet" href="style.css?v=7.2">
   
   <!-- Firebase SDKs (v10 Compat Mode) -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
@@ -69,7 +69,7 @@
               <i class="fa-solid fa-shield-halved"></i>
             </div>
           </div>
-          <div class="vd-status-label" id="vaultDoorStatusLabel">UNLOCKING VAULT...</div>
+          <div class="vd-status-label" id="vaultDoorStatusLabel">BIOMETRIC AUTHENTICATING...</div>
         </div>
       </div>
     </div>
@@ -97,10 +97,10 @@
         <svg viewBox="0 0 64 64" class="vault-shield-svg" aria-hidden="true">
           <defs>
             <linearGradient id="authGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#FFFBEB"/>
-              <stop offset="35%" stop-color="#F59E0B"/>
-              <stop offset="70%" stop-color="#D4AF37"/>
-              <stop offset="100%" stop-color="#78350F"/>
+              <stop offset="0%" stop-color="#A7F3D0"/>
+              <stop offset="35%" stop-color="#34D399"/>
+              <stop offset="70%" stop-color="#10B981"/>
+              <stop offset="100%" stop-color="#047857"/>
             </linearGradient>
             <linearGradient id="authCyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="#A5F3FC"/>
@@ -119,7 +119,7 @@
       <p class="brand-subtitle">Smart Expense Manager</p>
       <div class="vault-status-pill">
         <span class="vault-status-dot"></span>
-        <span>VAULT PROTECTED &bull; REAL-TIME SYNC</span>
+        <span>EXECUTIVE FINTECH &bull; REAL-TIME SYNC</span>
       </div>
     </div>
 
@@ -260,21 +260,21 @@
     </div>
   </div>
 
-  <!-- 2. MAIN TRACKER APP SCREEN (Login hone ke baad dikhegi) -->
-  <div id="appSection" class="container app-card" style="display: none;">
+    <!-- 2. MAIN TRACKER APP SCREEN (Native App Navigation & Scroll-Free Interface) -->
+  <div id="appSection" class="container app-card app-native-container" style="display: none;">
     
     <!-- Top Header Bar -->
-    <header class="header-bar">
+    <header class="header-bar app-top-bar">
       <div class="brand-identity">
         <div class="brand-logo-small vault-emblem-3d-sm">
           <img src="logo.png" alt="SmartFlow Logo" class="brand-logo-img-small" style="display: none;">
           <svg viewBox="0 0 64 64" class="vault-shield-svg" aria-hidden="true">
             <defs>
               <linearGradient id="hdrGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#FFFBEB"/>
-                <stop offset="40%" stop-color="#F59E0B"/>
-                <stop offset="75%" stop-color="#D4AF37"/>
-                <stop offset="100%" stop-color="#78350F"/>
+                <stop offset="0%" stop-color="#A7F3D0"/>
+                <stop offset="40%" stop-color="#34D399"/>
+                <stop offset="75%" stop-color="#10B981"/>
+                <stop offset="100%" stop-color="#047857"/>
               </linearGradient>
               <linearGradient id="hdrCyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stop-color="#A5F3FC"/>
@@ -291,44 +291,17 @@
         </div>
         <div class="brand-title-stack">
           <div class="brand-title-row">
-            <h2 class="vaultix-gold-title-sm">SmartFlow Tracker</h2>
+            <h2 class="vaultix-gold-title-sm" id="topNavAppTitle">SmartFlow</h2>
             <span class="vault-status-pill">
               <span class="vault-status-dot"></span>
-              <span>VAULT PROTECTED &bull; REAL-TIME SYNC</span>
+              <span>EXECUTIVE FINTECH &bull; REAL-TIME SYNC</span>
             </span>
           </div>
-          <span class="header-subtitle">Real-time Cloud Sync</span>
+          <span class="header-subtitle" id="topNavAppSubtitle">Real-time Cloud Sync</span>
         </div>
       </div>
       
       <div class="user-meta-bar">
-        <div class="user-badge" id="userBadgeCard">
-          <!-- Clickable Profile Picture with Camera Overlay -->
-          <div class="user-avatar-wrap" onclick="triggerProfilePicUpload()" title="Click to Change Profile Picture">
-            <div class="user-avatar" id="userAvatar">U</div>
-            <img id="userAvatarImg" class="user-avatar-img" src="" alt="Profile" style="display: none;">
-            <div class="avatar-camera-overlay">
-              <i class="fa-solid fa-camera"></i>
-            </div>
-            <input type="file" id="profilePicInput" accept="image/*" style="display: none;" onchange="handleProfilePicChange(event)">
-          </div>
-          
-          <div class="user-info-col">
-            <div class="user-name-row">
-              <span id="userDisplayNameTag" class="user-display-name" onclick="promptEditMyDisplayName()" title="Click to edit your name">User Name</span>
-              <button type="button" class="btn-edit-my-name" id="btnEditMyName" onclick="promptEditMyDisplayName()" title="Edit / Set Your Display Name">
-                <i class="fa-solid fa-pen"></i>
-              </button>
-              <span id="userVerificationBadge" class="badge-verification unverified" onclick="handleBadgeClick()" title="Checking status...">
-                <i class="fa-solid fa-clock"></i> Unverified
-              </span>
-            </div>
-            <div class="user-email-wrap">
-              <span id="userEmailTag">user@example.com</span>
-            </div>
-          </div>
-        </div>
-
         <!-- Quick 4-Digit PIN Access Button (Exclusively for iPhone Safari) -->
         <button type="button" id="appPinBtn" class="btn-pin-pill" onclick="openPinSetupModal()" style="display: none;" title="Manage 4-Digit Quick PIN (iPhone Safari)">
           <i class="fa-solid fa-key"></i>
@@ -338,8 +311,14 @@
         <!-- Admin Master Panel Button (Exclusively visible to hyjano040@gmail.com on PC desktop view) -->
         <button id="adminPanelBtn" class="btn-admin-pill" onclick="openAdminModal()" style="display: none;" title="Master Admin Dashboard (PC Only)">
           <i class="fa-solid fa-crown"></i>
-          <span>Admin Panel</span>
+          <span>Admin</span>
         </button>
+
+        <!-- Quick Profile Pill in Top Bar (Navigates to Settings) -->
+        <div class="top-nav-profile-pill" onclick="switchNavTab('settings')" title="Manage Account & Settings">
+          <div class="user-avatar-mini" id="topNavMiniAvatar">U</div>
+          <span class="top-nav-user-label" id="topNavUserLabel">Account</span>
+        </div>
 
         <button onclick="handleLogout()" class="btn-logout" title="Sign Out">
           <i class="fa-solid fa-arrow-right-from-bracket"></i>
@@ -359,354 +338,737 @@
       </button>
     </div>
 
-    <!-- Month Selection & Filter Navigation Bar -->
-    <div class="month-selector-bar">
-      <div class="month-nav">
-        <button type="button" class="btn-month-nav" onclick="changeMonth(-1)" title="Previous Month">
-          <i class="fa-solid fa-chevron-left"></i>
-        </button>
-        <div class="month-display-wrap">
-          <i class="fa-regular fa-calendar-days"></i>
-          <input type="month" id="monthPicker" onchange="onMonthPickerChange()" title="Pick Month">
-        </div>
-        <button type="button" class="btn-month-nav" onclick="changeMonth(1)" title="Next Month">
-          <i class="fa-solid fa-chevron-right"></i>
-        </button>
-      </div>
+    <!-- MAIN APP TAB VIEWPORT (Scroll-free screen container) -->
+    <div class="app-tab-viewport" id="appTabViewport">
 
-      <div class="month-quick-pills">
-        <button type="button" class="pill-btn active" id="btnThisMonth" onclick="selectQuickMonth('current')">
-          <i class="fa-solid fa-calendar-day"></i> This Month
-        </button>
-        <button type="button" class="pill-btn" id="btnAllMonths" onclick="selectQuickMonth('all')">
-          <i class="fa-solid fa-layer-group"></i> All Time
-        </button>
-      </div>
-    </div>
-
-    <!-- Live Balance Summary Cards -->
-    <section class="summary-section">
-      <div class="summary-box">
+      <!-- ====================================================================
+           TAB 1: HOME / DASHBOARD SCREEN
+           ==================================================================== -->
+      <div id="viewDashboard" class="app-tab-pane active" data-tab="dashboard">
         
-        <!-- Total Income Card -->
-        <div class="card income-bg">
-          <div class="card-icon-wrapper">
-            <i class="fa-solid fa-arrow-trend-up"></i>
-          </div>
-          <div class="card-content">
-            <p>Total Income</p>
-            <h3 id="totalIncome">Rs. 0</h3>
-            <span class="card-hint"><i class="fa-solid fa-circle-check"></i> Inflow</span>
-          </div>
-        </div>
-
-        <!-- Total Expense Card -->
-        <div class="card expense-bg">
-          <div class="card-icon-wrapper">
-            <i class="fa-solid fa-arrow-trend-down"></i>
-          </div>
-          <div class="card-content">
-            <p>Total Expense</p>
-            <h3 id="totalExpense">Rs. 0</h3>
-            <span class="card-hint"><i class="fa-solid fa-receipt"></i> Outflow</span>
-          </div>
-        </div>
-
-        <!-- Net Balance Card -->
-        <div class="card balance-bg">
-          <div class="card-icon-wrapper">
-            <i class="fa-solid fa-wallet"></i>
-          </div>
-          <div class="card-content">
-            <p>Net Balance</p>
-            <h3 id="netBalance">Rs. 0</h3>
-            <span class="card-hint" id="balanceStatusHint"><i class="fa-solid fa-shield-halved"></i> Available</span>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- Interactive Cashflow Ratio & Balance Progress Bar -->
-      <div class="cashflow-bar-card" id="cashflowBarCard">
-        <div class="cashflow-bar-header">
-          <div class="cashflow-title">
-            <i class="fa-solid fa-chart-pie"></i>
-            <span>Cashflow Inflow vs Outflow Ratio</span>
-          </div>
-          <div class="cashflow-stats">
-            <span class="cashflow-stat-in"><i class="fa-solid fa-circle"></i> Inflow Retained: <strong id="cashflowInPct">0%</strong></span>
-            <span class="cashflow-stat-out"><i class="fa-solid fa-circle"></i> Spent: <strong id="cashflowOutPct">0%</strong></span>
-          </div>
-        </div>
-        <div class="cashflow-track">
-          <div class="cashflow-segment segment-income" id="cashflowIncomeSeg" style="width: 50%;" title="Retained Savings"></div>
-          <div class="cashflow-segment segment-expense" id="cashflowExpenseSeg" style="width: 50%;" title="Total Expenses Spent"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Smart Financial Health & Month-End Savings Advisor -->
-    <section class="advisor-card" id="advisorSection">
-      <div class="advisor-header">
-        <div class="advisor-title-wrap">
-          <div class="advisor-icon-badge">
-            <i class="fa-solid fa-brain"></i>
-          </div>
-          <div>
-            <div class="advisor-badge-row">
-              <h3>Smart Savings Advisor</h3>
-              <span class="advisor-pill" id="advisorHealthPill"><i class="fa-solid fa-shield-halved"></i> Analyzing...</span>
+        <!-- Month Selection & Filter Navigation Bar -->
+        <div class="month-selector-bar">
+          <div class="month-nav">
+            <button type="button" class="btn-month-nav" onclick="changeMonth(-1)" title="Previous Month">
+              <i class="fa-solid fa-chevron-left"></i>
+            </button>
+            <div class="month-display-wrap">
+              <i class="fa-regular fa-calendar-days"></i>
+              <input type="month" id="monthPicker" onchange="onMonthPickerChange()" title="Pick Month">
             </div>
-            <p class="advisor-subtitle" id="advisorPeriodSubtitle">Personalized month-end budget & savings guidance</p>
+            <button type="button" class="btn-month-nav" onclick="changeMonth(1)" title="Next Month">
+              <i class="fa-solid fa-chevron-right"></i>
+            </button>
+          </div>
+
+          <div class="month-quick-pills">
+            <button type="button" class="pill-btn active" id="btnThisMonth" onclick="selectQuickMonth('current')">
+              <i class="fa-solid fa-calendar-day"></i> This Month
+            </button>
+            <button type="button" class="pill-btn" id="btnAllMonths" onclick="selectQuickMonth('all')">
+              <i class="fa-solid fa-layer-group"></i> All Time
+            </button>
           </div>
         </div>
 
-        <div class="advisor-actions">
-          <button type="button" class="btn-advisor-toggle" onclick="toggleAdvisorDetails()" id="btnToggleAdvisor">
-            <span>Savings Advice</span>
-            <i class="fa-solid fa-chevron-down" id="advisorToggleIcon"></i>
+        <!-- Live Balance Summary Cards -->
+        <section class="summary-section">
+          <div class="summary-box">
+            
+            <!-- Total Income Card -->
+            <div class="card income-bg">
+              <div class="card-icon-wrapper">
+                <i class="fa-solid fa-arrow-trend-up"></i>
+              </div>
+              <div class="card-content">
+                <p>Total Income</p>
+                <h3 id="totalIncome">Rs. 0</h3>
+                <span class="card-hint"><i class="fa-solid fa-circle-check"></i> Inflow</span>
+              </div>
+            </div>
+
+            <!-- Total Expense Card -->
+            <div class="card expense-bg">
+              <div class="card-icon-wrapper">
+                <i class="fa-solid fa-arrow-trend-down"></i>
+              </div>
+              <div class="card-content">
+                <p>Total Expense</p>
+                <h3 id="totalExpense">Rs. 0</h3>
+                <span class="card-hint"><i class="fa-solid fa-receipt"></i> Outflow</span>
+              </div>
+            </div>
+
+            <!-- Net Balance Card -->
+            <div class="card balance-bg">
+              <div class="card-icon-wrapper">
+                <i class="fa-solid fa-wallet"></i>
+              </div>
+              <div class="card-content">
+                <p>Net Balance</p>
+                <h3 id="netBalance">Rs. 0</h3>
+                <span class="card-hint" id="balanceStatusHint"><i class="fa-solid fa-shield-halved"></i> Available</span>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Interactive Cashflow Ratio & Balance Progress Bar -->
+          <div class="cashflow-bar-card" id="cashflowBarCard">
+            <div class="cashflow-bar-header">
+              <div class="cashflow-title">
+                <i class="fa-solid fa-chart-pie"></i>
+                <span>Cashflow Inflow vs Outflow Ratio</span>
+              </div>
+              <div class="cashflow-stats">
+                <span class="cashflow-stat-in"><i class="fa-solid fa-circle"></i> Inflow Retained: <strong id="cashflowInPct">0%</strong></span>
+                <span class="cashflow-stat-out"><i class="fa-solid fa-circle"></i> Spent: <strong id="cashflowOutPct">0%</strong></span>
+              </div>
+            </div>
+            <div class="cashflow-track">
+              <div class="cashflow-segment segment-income" id="cashflowIncomeSeg" style="width: 50%;" title="Retained Savings"></div>
+              <div class="cashflow-segment segment-expense" id="cashflowExpenseSeg" style="width: 50%;" title="Total Expenses Spent"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Quick Launch Action Strip -->
+        <div class="dashboard-quick-actions">
+          <button type="button" class="btn-dash-action btn-dash-add" onclick="switchNavTab('add')">
+            <i class="fa-solid fa-circle-plus"></i>
+            <span>Add Transaction</span>
+          </button>
+          <button type="button" class="btn-dash-action" onclick="switchNavTab('history')">
+            <i class="fa-solid fa-receipt"></i>
+            <span>View All Records</span>
+          </button>
+          <button type="button" class="btn-dash-action" onclick="switchNavTab('analytics')">
+            <i class="fa-solid fa-chart-line"></i>
+            <span>Financial Insights</span>
           </button>
         </div>
-      </div>
 
-      <!-- Quick Metrics Bar (Always Visible) -->
-      <div class="advisor-quick-metrics">
-        <div class="quick-metric-item">
-          <span class="qm-label"><i class="fa-solid fa-piggy-bank"></i> Savings Rate</span>
-          <strong class="qm-value" id="qmSavingsRate">0%</strong>
-          <span class="qm-hint" id="qmSavingsHint">Target: 20%+</span>
-        </div>
-        <div class="quick-metric-item">
-          <span class="qm-label"><i class="fa-solid fa-fire-flame-curved"></i> Expense Burn Rate</span>
-          <strong class="qm-value" id="qmBurnRate">0%</strong>
-          <span class="qm-hint" id="qmBurnHint">of Income spent</span>
-        </div>
-        <div class="quick-metric-item" id="qmDailyCapCard">
-          <span class="qm-label"><i class="fa-solid fa-calendar-day"></i> Suggested Daily Cap</span>
-          <strong class="qm-value" id="qmDailyCap">Rs. 0</strong>
-          <span class="qm-hint" id="qmDailyCapHint">to maintain savings</span>
-        </div>
-        <div class="quick-metric-item">
-          <span class="qm-label"><i class="fa-solid fa-heart-pulse"></i> Financial Health</span>
-          <strong class="qm-value" id="qmHealthScore">-- / 100</strong>
-          <span class="qm-hint" id="qmHealthStatus">Evaluating</span>
-        </div>
-      </div>
-
-      <!-- Detailed Advice Body (Expandable) -->
-      <div class="advisor-expanded-content" id="advisorExpandedContent" style="display: none;">
-        <!-- Dynamic Alert Banner -->
-        <div class="advisor-status-banner" id="advisorStatusBanner">
-          <!-- Populated by JS -->
-        </div>
-
-        <!-- Dynamic Daily Cap & Spend Reduction / Recovery Guide -->
-        <div class="advisor-box daily-cap-box" id="dailyCapBox">
-          <div class="daily-cap-header">
-            <div class="box-head">
-              <i class="fa-solid fa-bullseye"></i>
-              <h4>Daily Cap & Expense Pace Guide</h4>
+        <!-- Recent Transactions Live Preview (Quick Card) -->
+        <div class="dashboard-recent-card">
+          <div class="dashboard-recent-header">
+            <div class="d-flex align-center gap-8">
+              <i class="fa-solid fa-clock-rotate-left text-cyan"></i>
+              <h4>Recent Transactions</h4>
             </div>
-            <span class="daily-cap-status-pill" id="dailyCapStatusPill">
-              <i class="fa-solid fa-calculator"></i> Calculating...
-            </span>
-          </div>
-
-          <p class="box-desc" id="dailyCapDesc">
-            Track your daily expenses against your target spending cap, and see actionable steps to keep your monthly budget balanced.
-          </p>
-
-          <!-- 4 Daily Cap Live KPI Badges -->
-          <div class="daily-cap-stats-grid">
-            <div class="cap-stat-card">
-              <span class="cap-stat-label"><i class="fa-solid fa-calendar-day"></i> Base Daily Cap</span>
-              <strong class="cap-stat-value" id="capStatBase">Rs. 0</strong>
-              <span class="cap-stat-sub" id="capStatBaseSub">Daily Target Limit</span>
-            </div>
-            <div class="cap-stat-card" id="capStatTodayCard">
-              <span class="cap-stat-label"><i class="fa-solid fa-receipt"></i> Today's Spending</span>
-              <strong class="cap-stat-value" id="capStatToday">Rs. 0</strong>
-              <span class="cap-stat-sub" id="capStatTodaySub">Today's Total Spend</span>
-            </div>
-            <div class="cap-stat-card highlight-cut" id="capStatCutCard">
-              <span class="cap-stat-label"><i class="fa-solid fa-scissors"></i> Daily Cut Target</span>
-              <strong class="cap-stat-value" id="capStatCut">Rs. 0</strong>
-              <span class="cap-stat-sub" id="capStatCutSub">Daily Reduction Needed</span>
-            </div>
-            <div class="cap-stat-card highlight-adjusted" id="capStatAdjCard">
-              <span class="cap-stat-label"><i class="fa-solid fa-flag-checkered"></i> Adjusted Daily Cap</span>
-              <strong class="cap-stat-value" id="capStatAdjusted">Rs. 0</strong>
-              <span class="cap-stat-sub" id="capStatAdjustedSub">For Remaining Days</span>
-            </div>
-          </div>
-
-          <!-- Visual Progress Tracks -->
-          <div class="daily-cap-progress-section">
-            <div class="cap-progress-row">
-              <div class="cap-progress-meta">
-                <span><i class="fa-regular fa-clock"></i> <strong>Today's Spending:</strong> <span id="capProgressTodayText">Rs. 0 / Rs. 0 limit</span></span>
-                <span id="capProgressTodayPercent" class="cap-percent-badge">0%</span>
-              </div>
-              <div class="b-progress-track">
-                <div class="b-progress-fill" id="capProgressTodayFill" style="width: 0%;"></div>
-              </div>
-            </div>
-
-            <div class="cap-progress-row">
-              <div class="cap-progress-meta">
-                <span><i class="fa-solid fa-chart-line"></i> <strong>Month-to-Date Budget Pace:</strong> <span id="capProgressMonthText">Rs. 0 spent</span></span>
-                <span id="capProgressMonthPercent" class="cap-percent-badge">0%</span>
-              </div>
-              <div class="b-progress-track">
-                <div class="b-progress-fill" id="capProgressMonthFill" style="width: 0%;"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Dynamic Live Reduction Guidance Box -->
-          <div class="daily-cap-advice-box" id="dailyCapAdviceBox">
-            <!-- Populated by JS -->
-          </div>
-        </div>
-
-        <div class="advisor-grid">
-          <!-- 50/30/20 Ideal Budget Breakdown for This Income -->
-          <div class="advisor-box budget-rule-box">
-            <div class="box-head">
-              <i class="fa-solid fa-scale-balanced"></i>
-              <h4>The 50 / 30 / 20 Budget Guide</h4>
-            </div>
-            <p class="box-desc">Based on your active income (<span id="guideIncomeDisplay">Rs. 0</span>), here is how your money should ideally be distributed:</p>
-            <div class="budget-bars">
-              <div class="b-bar-item">
-                <div class="b-bar-label">
-                  <span>🏠 Needs (50% max)</span>
-                  <strong id="guideNeedsVal">Rs. 0</strong>
-                </div>
-                <div class="b-progress-track">
-                  <div class="b-progress-fill fill-needs" id="barNeeds" style="width: 50%;"></div>
-                </div>
-                <span class="b-bar-sub">Essentials, food, rent, utility bills</span>
-              </div>
-              <div class="b-bar-item">
-                <div class="b-bar-label">
-                  <span>🍿 Wants / Lifestyle (30% max)</span>
-                  <strong id="guideWantsVal">Rs. 0</strong>
-                </div>
-                <div class="b-progress-track">
-                  <div class="b-progress-fill fill-wants" id="barWants" style="width: 30%;"></div>
-                </div>
-                <span class="b-bar-sub">Dining out, shopping, discretionary</span>
-              </div>
-              <div class="b-bar-item">
-                <div class="b-bar-label">
-                  <span>💎 Savings & Buffer (20% min)</span>
-                  <strong id="guideSavingsVal">Rs. 0</strong>
-                </div>
-                <div class="b-progress-track">
-                  <div class="b-progress-fill fill-savings" id="barSavings" style="width: 20%;"></div>
-                </div>
-                <span class="b-bar-sub">Emergency fund & future investments</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Actionable Money-Saving Strategies -->
-          <div class="advisor-box actionable-tips-box">
-            <div class="box-head">
-              <i class="fa-solid fa-lightbulb"></i>
-              <h4>Actionable Steps to Save Money</h4>
-            </div>
-            <div class="tips-list" id="advisorTipsList">
-              <!-- Dynamically populated tips -->
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- New Transaction Form Container -->
-    <section class="form-container">
-      <div class="section-title-wrap">
-        <div class="section-badge"><i class="fa-solid fa-plus"></i></div>
-        <h3>Add New Transaction</h3>
-      </div>
-      
-      <div class="form-grid">
-        <div class="form-group">
-          <label for="title"><i class="fa-solid fa-pen-fancy"></i> Title / Source</label>
-          <div class="input-wrapper">
-            <input type="text" id="title" placeholder="e.g. Monthly Salary, House Rent, Utilities" required>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="amount"><i class="fa-solid fa-money-bill-wave"></i> Amount (Rs.)</label>
-          <div class="input-wrapper">
-            <input type="number" id="amount" placeholder="Enter amount (e.g. 5000)" min="1" step="any" required>
-          </div>
-          <div class="quick-amounts-bar">
-            <button type="button" class="btn-quick-amount" onclick="addQuickAmount(500)">+500</button>
-            <button type="button" class="btn-quick-amount" onclick="addQuickAmount(1000)">+1,000</button>
-            <button type="button" class="btn-quick-amount" onclick="addQuickAmount(5000)">+5,000</button>
-            <button type="button" class="btn-quick-amount" onclick="addQuickAmount(10000)">+10,000</button>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="type"><i class="fa-solid fa-tags"></i> Category</label>
-          <div class="category-quick-chips">
-            <button type="button" class="cat-chip" data-type="IN" onclick="selectCategoryChip('IN')">
-              <i class="fa-solid fa-arrow-down-left"></i> Income
-            </button>
-            <button type="button" class="cat-chip active" data-type="OUT" onclick="selectCategoryChip('OUT')">
-              <i class="fa-solid fa-arrow-up-right"></i> Expense
-            </button>
-            <button type="button" class="cat-chip" data-type="PERMANENT" onclick="selectCategoryChip('PERMANENT')">
-              <i class="fa-solid fa-repeat"></i> Fixed
+            <button type="button" class="btn-link-action" onclick="switchNavTab('history')">
+              <span>See All</span> <i class="fa-solid fa-arrow-right"></i>
             </button>
           </div>
-          <div class="input-wrapper select-wrapper" style="margin-top: 6px;">
-            <select id="type" onchange="handleTypeChange()">
-              <option value="IN">💚 Income (Money IN)</option>
-              <option value="OUT" selected>💔 Expense (Money OUT - Normal)</option>
-              <option value="PERMANENT">🔒 Permanent / Fixed Expense (Auto Monthly)</option>
-            </select>
+          <div id="dashboardRecentList" class="dashboard-recent-list">
+            <!-- Dynamically populated top 3-4 entries by JS -->
           </div>
         </div>
 
-        <div class="form-group form-group-date">
-          <div class="label-with-action">
-            <label for="transactionDate" id="labelTransactionDate"><i class="fa-regular fa-calendar-days"></i> Transaction Date</label>
-            <button type="button" class="btn-today-pill" onclick="setTodayDate()" title="Set to Today's Date">
-              <i class="fa-solid fa-clock-rotate-left"></i> Today
+        <!-- Quick Health Summary Card -->
+        <div class="dashboard-health-card" onclick="switchNavTab('analytics')">
+          <div class="health-card-left">
+            <div class="health-icon-box">
+              <i class="fa-solid fa-heart-pulse"></i>
+            </div>
+            <div>
+              <h5>Savings Health Overview</h5>
+              <p>Personalized monthly budget pacing &amp; guidance</p>
+            </div>
+          </div>
+          <div class="health-card-right">
+            <span class="badge-health-score" id="dashHealthGlanceScore">-- / 100</span>
+            <i class="fa-solid fa-chevron-right text-muted"></i>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ====================================================================
+           TAB 2: ADD TRANSACTION SCREEN
+           ==================================================================== -->
+      <div id="viewAdd" class="app-tab-pane" data-tab="add">
+        <section class="form-container add-screen-container">
+          <div class="section-title-wrap">
+            <div class="section-badge"><i class="fa-solid fa-plus"></i></div>
+            <div>
+              <h3>Add New Transaction</h3>
+              <p class="section-subtitle">Record cash inflow, daily expense, or recurring outflow</p>
+            </div>
+          </div>
+          
+          <div class="form-grid">
+            <!-- Title with Smart Autocomplete Suggestions -->
+            <div class="form-group autocomplete-group">
+              <label for="title"><i class="fa-solid fa-pen-fancy"></i> Title / Source</label>
+              <div class="input-wrapper autocomplete-wrapper">
+                <input type="text" id="title" placeholder="e.g. Petrol, Pizza, Monthly Salary, Rent..." required autocomplete="off" spellcheck="false">
+                <div id="titleAutocompleteList" class="autocomplete-dropdown" style="display: none;" role="listbox"></div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="amount"><i class="fa-solid fa-money-bill-wave"></i> Amount (Rs.)</label>
+              <div class="input-wrapper">
+                <input type="number" id="amount" placeholder="Enter amount (e.g. 5000)" min="1" step="any" required>
+              </div>
+              <div class="quick-amounts-bar">
+                <button type="button" class="btn-quick-amount" onclick="addQuickAmount(500)">+500</button>
+                <button type="button" class="btn-quick-amount" onclick="addQuickAmount(1000)">+1,000</button>
+                <button type="button" class="btn-quick-amount" onclick="addQuickAmount(5000)">+5,000</button>
+                <button type="button" class="btn-quick-amount" onclick="addQuickAmount(10000)">+10,000</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="type"><i class="fa-solid fa-tags"></i> Category</label>
+              <div class="category-quick-chips">
+                <button type="button" class="cat-chip" data-type="IN" onclick="selectCategoryChip('IN')">
+                  <i class="fa-solid fa-arrow-down-left"></i> Income
+                </button>
+                <button type="button" class="cat-chip active" data-type="OUT" onclick="selectCategoryChip('OUT')">
+                  <i class="fa-solid fa-arrow-up-right"></i> Expense
+                </button>
+                <button type="button" class="cat-chip" data-type="PERMANENT" onclick="selectCategoryChip('PERMANENT')">
+                  <i class="fa-solid fa-repeat"></i> Fixed
+                </button>
+              </div>
+              <div class="input-wrapper select-wrapper" style="margin-top: 6px;">
+                <select id="type" onchange="handleTypeChange()">
+                  <option value="IN">💚 Income (Money IN)</option>
+                  <option value="OUT" selected>💔 Expense (Money OUT - Normal)</option>
+                  <option value="PERMANENT">🔒 Permanent / Fixed Expense (Auto Monthly)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group form-group-date">
+              <div class="label-with-action">
+                <label for="transactionDate" id="labelTransactionDate"><i class="fa-regular fa-calendar-days"></i> Transaction Date</label>
+                <button type="button" class="btn-today-pill" onclick="setTodayDate()" title="Set to Today's Date">
+                  <i class="fa-solid fa-clock-rotate-left"></i> Today
+                </button>
+              </div>
+              <div class="input-wrapper input-date-wrapper" onclick="openDatePicker('transactionDate')">
+                <input type="date" id="transactionDate" title="Choose transaction date">
+              </div>
+            </div>
+          </div>
+
+          <!-- Auto Monthly Notice Alert -->
+          <div id="permanentNotice" class="permanent-notice" style="display: none;">
+            <i class="fa-solid fa-arrows-rotate fa-spin"></i>
+            <span><strong>Automatic Monthly Outflow:</strong> Once saved, this recurring expense will automatically be logged at the start of every new month.</span>
+          </div>
+
+          <div class="form-actions">
+            <button id="addTransactionBtn" onclick="addTransaction()" class="btn-primary btn-submit">
+              <i class="fa-solid fa-circle-plus"></i>
+              <span>Record Transaction</span>
+            </button>
+            <button type="button" class="btn-secondary-sm" onclick="toggleRecurringModal()" title="View & Manage Active Fixed Monthly Expenses">
+              <i class="fa-solid fa-repeat"></i>
+              <span>Fixed Outflow Rules (<strong id="recurringCount">0</strong>)</span>
             </button>
           </div>
-          <div class="input-wrapper input-date-wrapper" onclick="openDatePicker('transactionDate')">
-            <input type="date" id="transactionDate" title="Choose transaction date">
+        </section>
+      </div>
+
+      <!-- ====================================================================
+           TAB 3: TRANSACTION HISTORY SCREEN
+           ==================================================================== -->
+      <div id="viewHistory" class="app-tab-pane" data-tab="history">
+        <section class="history-section history-screen-section">
+          <!-- 1. Dedicated Top Header Bar (Title, Record Count, Export Excel) -->
+          <div class="history-header-top">
+            <div class="section-title-wrap">
+              <div class="section-badge"><i class="fa-solid fa-clock-rotate-left"></i></div>
+              <div class="history-title-info">
+                <h3 id="historySectionTitle">Transaction History</h3>
+                <span class="history-subtitle-meta" id="historySubtitle">Review, track, and search all your entries</span>
+              </div>
+            </div>
+
+            <div class="history-header-actions">
+              <div class="history-count-badge" id="historyCountBadge">
+                <i class="fa-solid fa-receipt"></i>
+                <span><strong id="historyRowCount">0</strong> Records</span>
+              </div>
+              <button type="button" class="btn-export-excel" id="btnExportExcelHistory" onclick="exportTransactionsToExcel()" title="Download Modernized Excel Spreadsheet (.xlsx)">
+                <i class="fa-solid fa-file-excel"></i>
+                <span>Export Excel</span>
+              </button>
+            </div>
           </div>
+          
+          <!-- 2. Dedicated Filter & Search Toolbar -->
+          <div class="table-filters-toolbar">
+            <div class="filter-search-box">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" id="searchFilter" placeholder="Search by title, keyword, or amount..." oninput="filterTransactions()" autocomplete="off" spellcheck="false">
+              <button type="button" class="btn-clear-search" id="clearSearchBtn" onclick="clearSearchFilter()" style="display: none;" title="Clear Search">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+            <div class="filter-select-box">
+              <select id="typeFilter" onchange="filterTransactions()">
+                <option value="ALL">All Categories</option>
+                <option value="IN">💚 Income Only</option>
+                <option value="OUT">💔 Expense Only</option>
+                <option value="PERMANENT">🔒 Fixed Outflow Only</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 3. Search Result Total Amount & Minus Comparison Banner (Shown ONLY during search) -->
+          <div class="history-search-summary-card" id="historySearchSummary" style="display: none;">
+            <div class="hss-search-single-wrap">
+              <div class="hss-search-label-group">
+                <i class="fa-solid fa-magnifying-glass hss-search-icon"></i>
+                <span id="hssLabel">Search Results</span>
+                <span class="hss-search-count-pill" id="hssMatchCount">0 records</span>
+              </div>
+              <div class="hss-actions-amount-group">
+                <div class="hss-search-amount-group" id="hssSearchAmountGroup">
+                  <span class="hss-amount-label">Total Amount:</span>
+                  <strong class="hss-amount-value" id="hssTotalSum">Rs. 0</strong>
+                </div>
+                <button type="button" class="btn-hss-minus" id="btnHssMinus" onclick="openInlineMinusBar()" title="Subtract another keyword (e.g. Car minus Fuel)">
+                  <i class="fa-solid fa-minus"></i> <span>Minus Search</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Inline In-App Minus Bar (No browser alert/prompt) -->
+            <div class="hss-inline-minus-panel" id="hssInlineMinusPanel" style="display: none;">
+              <div class="hss-inline-inputs-row">
+                <div class="hss-inline-base-chip">
+                  <span class="hss-chip-sub">Base:</span>
+                  <strong id="hssInlineBaseTerm">Keyword</strong>
+                  <span class="hss-chip-amt" id="hssInlineBaseAmt">Rs. 0</span>
+                </div>
+                <span class="hss-inline-minus-icon"><i class="fa-solid fa-minus"></i></span>
+                <div class="hss-inline-field-wrap">
+                  <input type="text" id="hssSecondKeywordInput" placeholder="Type keyword to minus (e.g. fuel)..." oninput="handleInlineSecondKeywordInput(this.value)" autocomplete="off">
+                  <button type="button" class="btn-clear-inline-minus" onclick="clearInlineSecondKeyword()" title="Clear minus input">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+                <button type="button" class="btn-close-inline-drawer" onclick="closeInlineMinusDrawer()" title="Finish / Close Minus Comparison">
+                  <i class="fa-solid fa-check"></i> Done
+                </button>
+              </div>
+
+              <!-- Live Minus Comparison Calculation Strip -->
+              <div class="hss-minus-calc-bar" id="hssMinusCalcBar" style="display: none;">
+                <div class="hss-minus-step">
+                  <span class="hss-step-label">Base 1 (<strong id="hssMinusTerm1">Term 1</strong>):</span>
+                  <strong class="hss-step-val" id="hssMinusSum1">Rs. 0</strong>
+                </div>
+                <div class="hss-minus-operator">
+                  <i class="fa-solid fa-minus"></i>
+                </div>
+                <div class="hss-minus-step">
+                  <span class="hss-step-label">Minus 2 (<strong id="hssMinusTerm2">Term 2</strong>):</span>
+                  <strong class="hss-step-val hss-val-sub" id="hssMinusSum2">Rs. 0</strong>
+                </div>
+                <div class="hss-minus-operator">
+                  <i class="fa-solid fa-equals"></i>
+                </div>
+                <div class="hss-minus-step hss-result-step">
+                  <span class="hss-step-label">Net Difference:</span>
+                  <strong class="hss-step-val hss-val-diff" id="hssMinusDiff">Rs. 0</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Transaction History Table Container -->
+          <div class="table-responsive history-table-container">
+            <table id="transactionsMainTable">
+              <thead>
+                <tr>
+                  <th class="th-sortable" onclick="toggleDateSort()" title="Click to toggle sorting (Newest / Oldest first)">
+                    <div class="th-sort-wrap">
+                      <span>Date & Time</span>
+                      <i id="sortDirectionIcon" class="fa-solid fa-arrow-down-wide-short"></i>
+                    </div>
+                  </th>
+                  <th>Title / Description</th>
+                  <th>Type</th>
+                  <th>Amount</th>
+                  <th style="text-align: center;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="historyTable">
+                <!-- Firebase se data load hoke yahan aayega -->
+              </tbody>
+            </table>
+
+            <!-- Modern Empty State Placeholder -->
+            <div id="emptyState" class="empty-state" style="display: none;">
+              <div class="empty-icon">
+                <i class="fa-solid fa-receipt"></i>
+              </div>
+              <h4>No Transactions Found</h4>
+              <p>Start recording your financial flow using the Add tab.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ====================================================================
+           TAB 4: REPORTS / ANALYTICS SCREEN
+           ==================================================================== -->
+      <div id="viewAnalytics" class="app-tab-pane" data-tab="analytics">
+        <!-- Smart Financial Health & Month-End Savings Advisor -->
+        <section class="advisor-card analytics-screen-card" id="advisorSection">
+          <div class="advisor-header">
+            <div class="advisor-title-wrap">
+              <div class="advisor-icon-badge">
+                <i class="fa-solid fa-brain"></i>
+              </div>
+              <div>
+                <div class="advisor-badge-row">
+                  <h3>Financial Analytics &amp; Advisor</h3>
+                  <span class="advisor-pill" id="advisorHealthPill"><i class="fa-solid fa-shield-halved"></i> Analyzing...</span>
+                </div>
+                <p class="advisor-subtitle" id="advisorPeriodSubtitle">Personalized month-end budget & savings guidance</p>
+              </div>
+            </div>
+
+            <div class="advisor-actions">
+              <button type="button" class="btn-advisor-toggle" onclick="toggleAdvisorDetails()" id="btnToggleAdvisor">
+                <span>Savings Advice</span>
+                <i class="fa-solid fa-chevron-down" id="advisorToggleIcon"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Metrics Bar (Always Visible) -->
+          <div class="advisor-quick-metrics">
+            <div class="quick-metric-item">
+              <span class="qm-label"><i class="fa-solid fa-piggy-bank"></i> Savings Rate</span>
+              <strong class="qm-value" id="qmSavingsRate">0%</strong>
+              <span class="qm-hint" id="qmSavingsHint">Target: 20%+</span>
+            </div>
+            <div class="quick-metric-item">
+              <span class="qm-label"><i class="fa-solid fa-fire-flame-curved"></i> Expense Burn Rate</span>
+              <strong class="qm-value" id="qmBurnRate">0%</strong>
+              <span class="qm-hint" id="qmBurnHint">of Income spent</span>
+            </div>
+            <div class="quick-metric-item" id="qmDailyCapCard">
+              <span class="qm-label"><i class="fa-solid fa-calendar-day"></i> Suggested Daily Cap</span>
+              <strong class="qm-value" id="qmDailyCap">Rs. 0</strong>
+              <span class="qm-hint" id="qmDailyCapHint">to maintain savings</span>
+            </div>
+            <div class="quick-metric-item">
+              <span class="qm-label"><i class="fa-solid fa-heart-pulse"></i> Financial Health</span>
+              <strong class="qm-value" id="qmHealthScore">-- / 100</strong>
+              <span class="qm-hint" id="qmHealthStatus">Evaluating</span>
+            </div>
+          </div>
+
+          <!-- Detailed Advice Body (Expandable) -->
+          <div class="advisor-expanded-content" id="advisorExpandedContent" style="display: block;">
+            <!-- Dynamic Alert Banner -->
+            <div class="advisor-status-banner" id="advisorStatusBanner">
+              <!-- Populated by JS -->
+            </div>
+
+            <!-- Dynamic Daily Cap & Spend Reduction / Recovery Guide -->
+            <div class="advisor-box daily-cap-box" id="dailyCapBox">
+              <div class="daily-cap-header">
+                <div class="box-head">
+                  <i class="fa-solid fa-bullseye"></i>
+                  <h4>Daily Cap & Expense Pace Guide</h4>
+                </div>
+                <span class="daily-cap-status-pill" id="dailyCapStatusPill">
+                  <i class="fa-solid fa-calculator"></i> Calculating...
+                </span>
+              </div>
+
+              <p class="box-desc" id="dailyCapDesc">
+                Track your daily expenses against your target spending cap, and see actionable steps to keep your monthly budget balanced.
+              </p>
+
+              <!-- 4 Daily Cap Live KPI Badges -->
+              <div class="daily-cap-stats-grid">
+                <div class="cap-stat-card">
+                  <span class="cap-stat-label"><i class="fa-solid fa-calendar-day"></i> Base Daily Cap</span>
+                  <strong class="cap-stat-value" id="capStatBase">Rs. 0</strong>
+                  <span class="cap-stat-sub" id="capStatBaseSub">Daily Target Limit</span>
+                </div>
+                <div class="cap-stat-card" id="capStatTodayCard">
+                  <span class="cap-stat-label"><i class="fa-solid fa-receipt"></i> Today's Spending</span>
+                  <strong class="cap-stat-value" id="capStatToday">Rs. 0</strong>
+                  <span class="cap-stat-sub" id="capStatTodaySub">Today's Total Spend</span>
+                </div>
+                <div class="cap-stat-card highlight-cut" id="capStatCutCard">
+                  <span class="cap-stat-label"><i class="fa-solid fa-scissors"></i> Daily Cut Target</span>
+                  <strong class="cap-stat-value" id="capStatCut">Rs. 0</strong>
+                  <span class="cap-stat-sub" id="capStatCutSub">Daily Reduction Needed</span>
+                </div>
+                <div class="cap-stat-card highlight-adjusted" id="capStatAdjCard">
+                  <span class="cap-stat-label"><i class="fa-solid fa-flag-checkered"></i> Adjusted Daily Cap</span>
+                  <strong class="cap-stat-value" id="capStatAdjusted">Rs. 0</strong>
+                  <span class="cap-stat-sub" id="capStatAdjustedSub">For Remaining Days</span>
+                </div>
+              </div>
+
+              <!-- Visual Progress Tracks -->
+              <div class="daily-cap-progress-section">
+                <div class="cap-progress-row">
+                  <div class="cap-progress-meta">
+                    <span><i class="fa-regular fa-clock"></i> <strong>Today's Spending:</strong> <span id="capProgressTodayText">Rs. 0 / Rs. 0 limit</span></span>
+                    <span id="capProgressTodayPercent" class="cap-percent-badge">0%</span>
+                  </div>
+                  <div class="b-progress-track">
+                    <div class="b-progress-fill" id="capProgressTodayFill" style="width: 0%;"></div>
+                  </div>
+                </div>
+
+                <div class="cap-progress-row">
+                  <div class="cap-progress-meta">
+                    <span><i class="fa-solid fa-chart-line"></i> <strong>Month-to-Date Budget Pace:</strong> <span id="capProgressMonthText">Rs. 0 spent</span></span>
+                    <span id="capProgressMonthPercent" class="cap-percent-badge">0%</span>
+                  </div>
+                  <div class="b-progress-track">
+                    <div class="b-progress-fill" id="capProgressMonthFill" style="width: 0%;"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Dynamic Live Reduction Guidance Box -->
+              <div class="daily-cap-advice-box" id="dailyCapAdviceBox">
+                <!-- Populated by JS -->
+              </div>
+            </div>
+
+            <div class="advisor-grid">
+              <!-- 50/30/20 Ideal Budget Breakdown for This Income -->
+              <div class="advisor-box budget-rule-box">
+                <div class="box-head">
+                  <i class="fa-solid fa-scale-balanced"></i>
+                  <h4>The 50 / 30 / 20 Budget Guide</h4>
+                </div>
+                <p class="box-desc">Based on your active income (<span id="guideIncomeDisplay">Rs. 0</span>), here is how your money should ideally be distributed:</p>
+                <div class="budget-bars">
+                  <div class="b-bar-item">
+                    <div class="b-bar-label">
+                      <span>🏠 Needs (50% max)</span>
+                      <strong id="guideNeedsVal">Rs. 0</strong>
+                    </div>
+                    <div class="b-progress-track">
+                      <div class="b-progress-fill fill-needs" id="barNeeds" style="width: 50%;"></div>
+                    </div>
+                    <span class="b-bar-sub">Essentials, food, rent, utility bills</span>
+                  </div>
+                  <div class="b-bar-item">
+                    <div class="b-bar-label">
+                      <span>🍿 Wants / Lifestyle (30% max)</span>
+                      <strong id="guideWantsVal">Rs. 0</strong>
+                    </div>
+                    <div class="b-progress-track">
+                      <div class="b-progress-fill fill-wants" id="barWants" style="width: 30%;"></div>
+                    </div>
+                    <span class="b-bar-sub">Dining out, shopping, discretionary</span>
+                  </div>
+                  <div class="b-bar-item">
+                    <div class="b-bar-label">
+                      <span>💎 Savings & Buffer (20% min)</span>
+                      <strong id="guideSavingsVal">Rs. 0</strong>
+                    </div>
+                    <div class="b-progress-track">
+                      <div class="b-progress-fill fill-savings" id="barSavings" style="width: 20%;"></div>
+                    </div>
+                    <span class="b-bar-sub">Emergency fund & future investments</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Actionable Money-Saving Strategies -->
+              <div class="advisor-box actionable-tips-box">
+                <div class="box-head">
+                  <i class="fa-solid fa-lightbulb"></i>
+                  <h4>Actionable Steps to Save Money</h4>
+                </div>
+                <div class="tips-list" id="advisorTipsList">
+                  <!-- Dynamically populated tips -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ====================================================================
+           TAB 5: SETTINGS & USER PROFILE SCREEN
+           ==================================================================== -->
+      <div id="viewSettings" class="app-tab-pane" data-tab="settings">
+        <section class="settings-screen-section">
+          
+          <!-- User Profile Identity Card -->
+          <div class="settings-card profile-card" id="userBadgeCard">
+            <div class="profile-card-header">
+              <div class="user-avatar-wrap" onclick="triggerProfilePicUpload()" title="Click to Change Profile Picture">
+                <div class="user-avatar" id="userAvatar">U</div>
+                <img id="userAvatarImg" class="user-avatar-img" src="" alt="Profile" style="display: none;">
+                <div class="avatar-camera-overlay">
+                  <i class="fa-solid fa-camera"></i>
+                </div>
+                <input type="file" id="profilePicInput" accept="image/*" style="display: none;" onchange="handleProfilePicChange(event)">
+              </div>
+              <div class="profile-info-col">
+                <div class="profile-name-row">
+                  <h3 id="userDisplayNameTag" class="user-display-name">User Name</h3>
+                  <button type="button" class="btn-edit-my-name" id="btnEditMyName" onclick="promptEditMyDisplayName()" title="Edit Display Name">
+                    <i class="fa-solid fa-pen"></i>
+                  </button>
+                </div>
+                <p id="userEmailTag" class="user-email">user@example.com</p>
+                <div class="profile-badges-row">
+                  <span id="userVerificationBadge" class="badge-verification unverified" onclick="handleBadgeClick()" title="Checking status...">
+                    <i class="fa-solid fa-clock"></i> Unverified
+                  </span>
+                  <span class="badge-role-fintech"><i class="fa-solid fa-shield-check"></i> Cloud User</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Preferences & Theme Card -->
+          <div class="settings-card">
+            <div class="settings-card-head">
+              <i class="fa-solid fa-palette text-cyan"></i>
+              <h4>Appearance &amp; Theme</h4>
+            </div>
+            <p class="settings-desc">Choose your preferred visual theme</p>
+            <div class="theme-switcher-grid">
+              <button type="button" class="theme-choice-btn" id="themeDarkBtn" onclick="setAppTheme('dark')">
+                <i class="fa-solid fa-moon"></i>
+                <span>Dark Obsidian</span>
+              </button>
+              <button type="button" class="theme-choice-btn" id="themeLightBtn" onclick="setAppTheme('light')">
+                <i class="fa-solid fa-sun"></i>
+                <span>Light Executive</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Language Selector Card -->
+          <div class="settings-card">
+            <div class="settings-card-head">
+              <i class="fa-solid fa-language text-emerald"></i>
+              <h4>Language / زبان</h4>
+            </div>
+            <div class="settings-row-control">
+              <span>Select Application Language</span>
+              <select id="settingsLangSelect" class="settings-select" onchange="changeLanguageFromSelect(this.value)">
+                <option value="en">English</option>
+                <option value="ur">اردو (Urdu)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Recurring Outflow Rules Card -->
+          <div class="settings-card">
+            <div class="settings-card-head">
+              <i class="fa-solid fa-repeat text-purple"></i>
+              <h4>Fixed Monthly Outflow Rules</h4>
+            </div>
+            <p class="settings-desc">Manage expenses that auto-deduct every month (Rent, Internet, Subscriptions)</p>
+            <button type="button" class="btn-settings-action" onclick="toggleRecurringModal()">
+              <i class="fa-solid fa-sliders"></i>
+              <span>Manage Fixed Rules (<strong id="settingsRecurringCount">0</strong>)</span>
+            </button>
+          </div>
+
+          <!-- Notification Reminder Card -->
+          <div class="settings-card">
+            <div class="settings-card-head">
+              <i class="fa-solid fa-bell text-gold"></i>
+              <h4>Daily 10:00 PM Reminder</h4>
+            </div>
+            <p class="settings-desc">Daily reminder alert to log your daily expenses</p>
+            <div class="settings-badge-status">
+              <span class="status-indicator active"></span>
+              <span>Active at 10:00 PM every night (APK &amp; Web)</span>
+            </div>
+          </div>
+
+          <!-- Admin Portal Card (If Admin) -->
+          <div class="settings-card admin-exclusive-card" id="settingsAdminCard" style="display: none;">
+            <div class="settings-card-head">
+              <i class="fa-solid fa-crown text-gold"></i>
+              <h4>Master Admin Portal</h4>
+            </div>
+            <p class="settings-desc">Monitor transactions, deleted records audit trail, and all registered users.</p>
+            <button type="button" class="btn-admin-portal-launch" onclick="openAdminModal()">
+              <i class="fa-solid fa-shield-halved"></i>
+              <span>Launch Admin Portal</span>
+            </button>
+          </div>
+
+          <!-- Quick 4-Digit PIN (iPhone Safari) -->
+          <div class="settings-card" id="settingsPinCard" style="display: none;">
+            <div class="settings-card-head">
+              <i class="fa-solid fa-key text-cyan"></i>
+              <h4>iPhone Quick PIN</h4>
+            </div>
+            <p class="settings-desc">Fast 1-tap PIN login for iPhone Safari</p>
+            <button type="button" class="btn-settings-action" onclick="openPinSetupModal()">
+              <i class="fa-solid fa-shield-halved"></i>
+              <span>Configure 4-Digit PIN</span>
+            </button>
+          </div>
+
+          <!-- Session Logout Button -->
+          <div class="settings-card settings-logout-card">
+            <button type="button" class="btn-logout-full" onclick="handleLogout()">
+              <i class="fa-solid fa-arrow-right-from-bracket"></i>
+              <span>Sign Out of SmartFlow</span>
+            </button>
+            <div class="app-version-badge">SmartFlow Native Edition v7.2 &bull; Cloud Sync</div>
+          </div>
+
+        </section>
+      </div>
+
+    </div> <!-- /app-tab-viewport -->
+
+    <!-- ====================================================================
+         FIXED NATIVE APP BOTTOM NAVIGATION BAR
+         ==================================================================== -->
+    <nav class="bottom-nav-bar" id="bottomNavBar" aria-label="Main Navigation">
+      <button type="button" class="nav-item active" id="navItemDashboard" onclick="switchNavTab('dashboard')">
+        <div class="nav-icon-wrap"><i class="fa-solid fa-house"></i></div>
+        <span class="nav-label">Home</span>
+      </button>
+
+      <button type="button" class="nav-item" id="navItemHistory" onclick="switchNavTab('history')">
+        <div class="nav-icon-wrap"><i class="fa-solid fa-receipt"></i></div>
+        <span class="nav-label">History</span>
+      </button>
+
+      <button type="button" class="nav-item nav-item-add" id="navItemAdd" onclick="switchNavTab('add')" title="Add Transaction">
+        <div class="nav-icon-add-glow">
+          <i class="fa-solid fa-plus"></i>
         </div>
-      </div>
+        <span class="nav-label">Add</span>
+      </button>
 
-      <!-- Auto Monthly Notice Alert -->
-      <div id="permanentNotice" class="permanent-notice" style="display: none;">
-        <i class="fa-solid fa-arrows-rotate fa-spin"></i>
-        <span><strong>Automatic Monthly Outflow:</strong> Once saved, this recurring expense will automatically be logged at the start of every new month.</span>
-      </div>
+      <button type="button" class="nav-item" id="navItemAnalytics" onclick="switchNavTab('analytics')">
+        <div class="nav-icon-wrap"><i class="fa-solid fa-chart-pie"></i></div>
+        <span class="nav-label">Reports</span>
+      </button>
 
-      <div class="form-actions">
-        <button id="addTransactionBtn" onclick="addTransaction()" class="btn-primary btn-submit">
-          <i class="fa-solid fa-circle-plus"></i>
-          <span>Record Transaction</span>
-        </button>
-        <button type="button" class="btn-secondary-sm" onclick="toggleRecurringModal()" title="View & Manage Active Fixed Monthly Expenses">
-          <i class="fa-solid fa-repeat"></i>
-          <span>Fixed Outflow Rules (<strong id="recurringCount">0</strong>)</span>
-        </button>
-      </div>
-    </section>
+      <button type="button" class="nav-item" id="navItemSettings" onclick="switchNavTab('settings')">
+        <div class="nav-icon-wrap"><i class="fa-solid fa-gear"></i></div>
+        <span class="nav-label">Settings</span>
+      </button>
+    </nav>
 
-    <!-- Recurring Fixed Expenses Modal -->
+    <!-- Recurring Fixed Expenses Modal (Preserved inside appSection) -->
     <div id="recurringModal" class="modal-backdrop" style="display: none;" onclick="if(event.target === this) toggleRecurringModal()">
       <div class="modal-card">
         <div class="modal-header">
@@ -726,146 +1088,7 @@
       </div>
     </div>
 
-    <!-- Transaction History Section -->
-    <section class="history-section">
-      <!-- 1. Dedicated Top Header Bar (Title, Record Count, Export Excel) -->
-      <div class="history-header-top">
-        <div class="section-title-wrap">
-          <div class="section-badge"><i class="fa-solid fa-clock-rotate-left"></i></div>
-          <div class="history-title-info">
-            <h3 id="historySectionTitle">Transaction History</h3>
-            <span class="history-subtitle-meta" id="historySubtitle">Review, track, and search all your entries</span>
-          </div>
-        </div>
-
-        <div class="history-header-actions">
-          <div class="history-count-badge" id="historyCountBadge">
-            <i class="fa-solid fa-receipt"></i>
-            <span><strong id="historyRowCount">0</strong> Records</span>
-          </div>
-          <button type="button" class="btn-export-excel" id="btnExportExcelHistory" onclick="exportTransactionsToExcel()" title="Download Modernized Excel Spreadsheet (.xlsx)">
-            <i class="fa-solid fa-file-excel"></i>
-            <span>Export Excel</span>
-          </button>
-        </div>
-      </div>
-      
-      <!-- 2. Dedicated Filter & Search Toolbar -->
-      <div class="table-filters-toolbar">
-        <div class="filter-search-box">
-          <i class="fa-solid fa-magnifying-glass"></i>
-          <input type="text" id="searchFilter" placeholder="Search by title, keyword, or amount..." oninput="filterTransactions()" autocomplete="off" spellcheck="false">
-          <button type="button" class="btn-clear-search" id="clearSearchBtn" onclick="clearSearchFilter()" style="display: none;" title="Clear Search">
-            <i class="fa-solid fa-xmark"></i>
-          </button>
-        </div>
-        <div class="filter-select-box">
-          <select id="typeFilter" onchange="filterTransactions()">
-            <option value="ALL">All Categories</option>
-            <option value="IN">💚 Income Only</option>
-            <option value="OUT">💔 Expense Only</option>
-            <option value="PERMANENT">🔒 Fixed Outflow Only</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- 3. Search Result Total Amount & Minus Comparison Banner (Shown ONLY during search) -->
-      <div class="history-search-summary-card" id="historySearchSummary" style="display: none;">
-        <div class="hss-search-single-wrap">
-          <div class="hss-search-label-group">
-            <i class="fa-solid fa-magnifying-glass hss-search-icon"></i>
-            <span id="hssLabel">Search Results</span>
-            <span class="hss-search-count-pill" id="hssMatchCount">0 records</span>
-          </div>
-          <div class="hss-actions-amount-group">
-            <div class="hss-search-amount-group" id="hssSearchAmountGroup">
-              <span class="hss-amount-label">Total Amount:</span>
-              <strong class="hss-amount-value" id="hssTotalSum">Rs. 0</strong>
-            </div>
-            <button type="button" class="btn-hss-minus" id="btnHssMinus" onclick="openInlineMinusBar()" title="Subtract another keyword (e.g. Car minus Fuel)">
-              <i class="fa-solid fa-minus"></i> <span>Minus Search</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Inline In-App Minus Bar (No browser alert/prompt) -->
-        <div class="hss-inline-minus-panel" id="hssInlineMinusPanel" style="display: none;">
-          <div class="hss-inline-inputs-row">
-            <div class="hss-inline-base-chip">
-              <span class="hss-chip-sub">Base:</span>
-              <strong id="hssInlineBaseTerm">Keyword</strong>
-              <span class="hss-chip-amt" id="hssInlineBaseAmt">Rs. 0</span>
-            </div>
-            <span class="hss-inline-minus-icon"><i class="fa-solid fa-minus"></i></span>
-            <div class="hss-inline-field-wrap">
-              <input type="text" id="hssSecondKeywordInput" placeholder="Type keyword to minus (e.g. fuel)..." oninput="handleInlineSecondKeywordInput(this.value)" autocomplete="off">
-              <button type="button" class="btn-clear-inline-minus" onclick="clearInlineSecondKeyword()" title="Clear minus input">
-                <i class="fa-solid fa-xmark"></i>
-              </button>
-            </div>
-            <button type="button" class="btn-close-inline-drawer" onclick="closeInlineMinusDrawer()" title="Finish / Close Minus Comparison">
-              <i class="fa-solid fa-check"></i> Done
-            </button>
-          </div>
-
-          <!-- Live Minus Comparison Calculation Strip -->
-          <div class="hss-minus-calc-bar" id="hssMinusCalcBar" style="display: none;">
-            <div class="hss-minus-step">
-              <span class="hss-step-label">Base 1 (<strong id="hssMinusTerm1">Term 1</strong>):</span>
-              <strong class="hss-step-val" id="hssMinusSum1">Rs. 0</strong>
-            </div>
-            <div class="hss-minus-operator">
-              <i class="fa-solid fa-minus"></i>
-            </div>
-            <div class="hss-minus-step">
-              <span class="hss-step-label">Minus 2 (<strong id="hssMinusTerm2">Term 2</strong>):</span>
-              <strong class="hss-step-val hss-val-sub" id="hssMinusSum2">Rs. 0</strong>
-            </div>
-            <div class="hss-minus-operator">
-              <i class="fa-solid fa-equals"></i>
-            </div>
-            <div class="hss-minus-step hss-result-step">
-              <span class="hss-step-label">Net Difference:</span>
-              <strong class="hss-step-val hss-val-diff" id="hssMinusDiff">Rs. 0</strong>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Transaction History Table -->
-      <div class="table-responsive">
-        <table id="transactionsMainTable">
-          <thead>
-            <tr>
-              <th class="th-sortable" onclick="toggleDateSort()" title="Click to toggle sorting (Newest / Oldest first)">
-                <div class="th-sort-wrap">
-                  <span>Date & Time</span>
-                  <i id="sortDirectionIcon" class="fa-solid fa-arrow-down-wide-short"></i>
-                </div>
-              </th>
-              <th>Title / Description</th>
-              <th>Type</th>
-              <th>Amount</th>
-              <th style="text-align: center;">Action</th>
-            </tr>
-          </thead>
-          <tbody id="historyTable">
-            <!-- Firebase se data load hoke yahan aayega -->
-          </tbody>
-        </table>
-
-        <!-- Modern Empty State Placeholder -->
-        <div id="emptyState" class="empty-state" style="display: none;">
-          <div class="empty-icon">
-            <i class="fa-solid fa-receipt"></i>
-          </div>
-          <h4>No Transactions Found</h4>
-          <p>Start recording your financial flow using the form above.</p>
-        </div>
-      </div>
-    </section>
-
-  </div>
+  </div> <!-- /appSection -->
 
   <!-- ==========================================================================
        MASTER ADMIN DASHBOARD MODAL (Exclusively for hyjano040@gmail.com)
@@ -1263,9 +1486,9 @@
     </div>
   </div>
 
-  <script src="script.js?v=6.1"></script>
+  <script src="script.js?v=7.2"></script>
 
-  <!-- Lightweight 3D Tilt Physics & Vault Door Login Opening Animation -->
+  <!-- Lightweight 3D Tilt Physics & Executive Biometric Reveal Animation -->
   <script>
     (function () {
       var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1293,9 +1516,9 @@
         }
         function initVaultixTilt() {
           document.querySelectorAll('.summary-box .card').forEach(function (card) {
-            attachTilt(card, 7, 10);
+            attachTilt(card, 5, 8);
           });
-          attachTilt(document.getElementById('advisorSection'), 3.2, 6);
+          attachTilt(document.getElementById('advisorSection'), 2.5, 5);
         }
         if (document.readyState === 'loading') {
           document.addEventListener('DOMContentLoaded', initVaultixTilt);
@@ -1304,7 +1527,7 @@
         }
       }
 
-      // 2. 3D Metallic Vault Door Opening Animation when Logging In (#appSection becomes visible)
+      // 2. Executive Biometric Unlock Transition when Logging In (#appSection becomes visible)
       var appSec = document.getElementById('appSection');
       var vaultOverlay = document.getElementById('vaultUnlockOverlay');
       var vaultLabel = document.getElementById('vaultDoorStatusLabel');
@@ -1318,8 +1541,7 @@
           clearTimeout(labelTimer);
           vaultOverlay.classList.remove('is-opening');
           vaultOverlay.style.display = 'flex';
-          if (vaultLabel) vaultLabel.textContent = 'UNLOCKING VAULT...';
-          // Force reflow before starting 3D bolt retract + door swing animation
+          if (vaultLabel) vaultLabel.textContent = 'VERIFYING CREDENTIALS...';
           void vaultOverlay.offsetWidth;
           vaultOverlay.classList.add('is-opening');
           appSec.classList.remove('vault-app-reveal');
@@ -1327,14 +1549,14 @@
           appSec.classList.add('vault-app-reveal');
 
           labelTimer = setTimeout(function () {
-            if (vaultLabel) vaultLabel.textContent = 'ACCESS GRANTED';
-          }, 420);
+            if (vaultLabel) vaultLabel.textContent = 'EXECUTIVE ACCESS GRANTED';
+          }, 300);
 
           hideTimer = setTimeout(function () {
             vaultOverlay.style.display = 'none';
             vaultOverlay.classList.remove('is-opening');
             appSec.classList.remove('vault-app-reveal');
-          }, 1550);
+          }, 950);
         }
 
         var observer = new MutationObserver(function () {

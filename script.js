@@ -1,4 +1,4 @@
-// ==========================================================================
+﻿// ==========================================================================
 // Firebase Configuration & Initialization
 // ==========================================================================
 const firebaseConfig = {
@@ -1736,7 +1736,19 @@ auth.onAuthStateChanged(user => {
 
     // Load user transactions and recurring rules
     loadUserTransactions(user.uid);
-    listenToRecurringRules(user.uid);
+        listenToRecurringRules(user.uid);
+
+    // Initialize Autocomplete & Native Tab Navigation on user login
+    if (typeof SmartAutocomplete !== 'undefined' && typeof SmartAutocomplete.init === 'function') {
+      SmartAutocomplete.init();
+    }
+    const savedActiveTab = sessionStorage.getItem('smartflow_active_tab') || 'dashboard';
+    if (typeof switchNavTab === 'function') {
+      switchNavTab(savedActiveTab);
+    }
+    if (typeof updateSettingsTabUI === 'function') {
+      updateSettingsTabUI();
+    }
   } else {
     currentUser = null;
     detachFirestoreListeners();
@@ -2795,7 +2807,10 @@ async function addTransaction() {
       console.log("Global ledger mirror notice:", e);
     }
 
-    document.getElementById('title').value = '';
+        document.getElementById('title').value = '';
+    if (typeof SmartAutocomplete !== 'undefined' && typeof SmartAutocomplete.recordUsage === 'function') {
+      SmartAutocomplete.recordUsage(title, type);
+    }
     document.getElementById('amount').value = '';
     setTodayDate();
     
@@ -2922,7 +2937,20 @@ function updateDashboardView() {
   updateAdvisorView(totalIncome, totalExpense, net, monthFiltered);
 
   // 6. Render Table with further text search and type filter
-  renderTransactionsTable(monthFiltered);
+    renderTransactionsTable(monthFiltered);
+
+  // Sync Smart Autocomplete suggestions & Dashboard Recent Items
+  if (typeof SmartAutocomplete !== 'undefined' && typeof SmartAutocomplete.sync === 'function') {
+    SmartAutocomplete.sync(currentTransactions);
+  }
+  if (typeof renderDashboardRecentList === 'function') {
+    renderDashboardRecentList(monthFiltered);
+  }
+  const glanceScore = document.getElementById('dashHealthGlanceScore');
+  const qmScore = document.getElementById('qmHealthScore');
+  if (glanceScore && qmScore) {
+    glanceScore.innerText = qmScore.innerText;
+  }
 }
 
 function filterTransactions() {
@@ -5107,3 +5135,504 @@ function exportAdminDataExcel() {
   XLSX.writeFile(wb, `SmartFlow_Master_All_Users_${new Date().toISOString().slice(0, 10)}.xlsx`);
   showToast("📊 Master Excel Report downloaded successfully!", "success");
 }
+
+
+
+// ==========================================================================
+// SMART AUTOCOMPLETE ENGINE (Offline-ready, Frequency + Recency Scoring)
+// ==========================================================================
+const SmartAutocomplete = {
+  cacheKey: 'smartflow_autocomplete_cache_v2',
+  titleHistory: {}, // { [lowerTitle]: { title: 'Petrol', count: 4, lastUsed: 1732780000000, type: 'OUT' } }
+  activeSelectedIndex: -1,
+  currentMatches: [],
+  isInitialized: false,
+
+  init() {
+    this.loadCache();
+    if (!this.isInitialized) {
+      this.bindEvents();
+      this.isInitialized = true;
+    }
+  },
+
+  loadCache() {
+    try {
+      const raw = localStorage.getItem(this.cacheKey);
+      if (raw) {
+        this.titleHistory = JSON.parse(raw) || {};
+      }
+    } catch (e) {
+      this.titleHistory = {};
+    }
+  },
+
+  saveCache() {
+    try {
+      localStorage.setItem(this.cacheKey, JSON.stringify(this.titleHistory));
+    } catch (e) {
+      console.warn("Autocomplete cache write notice:", e);
+    }
+  },
+
+  sync(transactions) {
+    if (!Array.isArray(transactions) || transactions.length === 0) return;
+    this.loadCache();
+
+    transactions.forEach(tx => {
+      if (!tx || !tx.title) return;
+      const cleanTitle = String(tx.title).trim();
+      if (!cleanTitle) return;
+      const lower = cleanTitle.toLowerCase();
+      const txTime = tx.timestampMillis || tx.sortMillis || Date.now();
+      const txType = tx.type || 'OUT';
+
+      if (!this.titleHistory[lower]) {
+        this.titleHistory[lower] = {
+          title: cleanTitle,
+          count: 1,
+          lastUsed: txTime,
+          type: txType
+        };
+      } else {
+        const item = this.titleHistory[lower];
+        item.count = Math.max(item.count || 1, (item.count || 0) + 1);
+        if (txTime > (item.lastUsed || 0)) {
+          item.lastUsed = txTime;
+          item.type = txType;
+          item.title = cleanTitle; // keep latest casing
+        }
+      }
+    });
+
+    this.saveCache();
+  },
+
+  recordUsage(title, type) {
+    if (!title) return;
+    const cleanTitle = String(title).trim();
+    if (!cleanTitle) return;
+    const lower = cleanTitle.toLowerCase();
+    const now = Date.now();
+
+    if (!this.titleHistory[lower]) {
+      this.titleHistory[lower] = {
+        title: cleanTitle,
+        count: 1,
+        lastUsed: now,
+        type: type || 'OUT'
+      };
+    } else {
+      const item = this.titleHistory[lower];
+      item.count = (item.count || 0) + 1;
+      item.lastUsed = now;
+      item.title = cleanTitle;
+      if (type) item.type = type;
+    }
+
+    this.saveCache();
+    this.hide();
+  },
+
+  getSuggestions(query) {
+    if (!query) return [];
+    const q = query.trim().toLowerCase();
+    if (q.length < 1) return [];
+
+    const now = Date.now();
+    const candidates = [];
+
+    for (const lower in this.titleHistory) {
+      const item = this.titleHistory[lower];
+      if (!item || !item.title) continue;
+
+      let matchScore = 0;
+      if (lower.startsWith(q)) {
+        // Starts with query: highest priority
+        matchScore = 1000;
+      } else if (lower.includes(q)) {
+        // Contains query
+        matchScore = 200;
+      } else {
+        continue; // No match
+      }
+
+      // Frequency bonus: up to 500 points
+      const freqBonus = Math.min((item.count || 1) * 25, 500);
+
+      // Recency bonus: within last 7 days gets up to 300 points
+      const daysAgo = Math.max(0, (now - (item.lastUsed || 0)) / (1000 * 60 * 60 * 24));
+      const recencyBonus = Math.max(0, Math.round(300 - (daysAgo * 10)));
+
+      candidates.push({
+        title: item.title,
+        lower: lower,
+        type: item.type || 'OUT',
+        count: item.count || 1,
+        totalScore: matchScore + freqBonus + recencyBonus
+      });
+    }
+
+    // Sort descending by score
+    candidates.sort((a, b) => b.totalScore - a.totalScore);
+
+    // Limit to max 5 suggestions
+    return candidates.slice(0, 5);
+  },
+
+  render(suggestions, query) {
+    const listEl = document.getElementById('titleAutocompleteList');
+    if (!listEl) return;
+
+    this.currentMatches = suggestions;
+    this.activeSelectedIndex = -1;
+
+    if (!suggestions || suggestions.length === 0) {
+      listEl.style.display = 'none';
+      listEl.innerHTML = '';
+      return;
+    }
+
+    const qLower = query.trim().toLowerCase();
+    let html = '';
+
+    suggestions.forEach((sug, idx) => {
+      const orig = sug.title;
+      const lower = orig.toLowerCase();
+      let displayHtml = '';
+      const matchPos = lower.indexOf(qLower);
+
+      if (matchPos !== -1) {
+        const before = orig.substring(0, matchPos);
+        const match = orig.substring(matchPos, matchPos + qLower.length);
+        const after = orig.substring(matchPos + qLower.length);
+        displayHtml = `${escapeHtml(before)}<mark class="ac-mark">${escapeHtml(match)}</mark>${escapeHtml(after)}`;
+      } else {
+        displayHtml = escapeHtml(orig);
+      }
+
+      const isIncome = sug.type === 'IN';
+      const isFixed = sug.type === 'PERMANENT';
+      let typeBadge = '';
+      if (isIncome) {
+        typeBadge = `<span class="ac-type-pill in"><i class="fa-solid fa-arrow-down-left"></i> IN</span>`;
+      } else if (isFixed) {
+        typeBadge = `<span class="ac-type-pill fixed"><i class="fa-solid fa-repeat"></i> FIXED</span>`;
+      } else {
+        typeBadge = `<span class="ac-type-pill out"><i class="fa-solid fa-arrow-up-right"></i> OUT</span>`;
+      }
+
+      const freqBadge = sug.count > 1 ? `<span class="ac-freq-pill">${sug.count}x</span>` : '';
+
+      html += `
+        <div class="ac-item" data-index="${idx}" onmousedown="SmartAutocomplete.selectByIndex(${idx})">
+          <div class="ac-item-left">
+            <i class="fa-solid fa-clock-rotate-left ac-icon"></i>
+            <span class="ac-item-text">${displayHtml}</span>
+          </div>
+          <div class="ac-item-right">
+            ${freqBadge}
+            ${typeBadge}
+          </div>
+        </div>
+      `;
+    });
+
+    listEl.innerHTML = html;
+    listEl.style.display = 'block';
+  },
+
+  selectByIndex(index) {
+    if (index < 0 || index >= this.currentMatches.length) return;
+    const match = this.currentMatches[index];
+    if (!match) return;
+
+    const input = document.getElementById('title');
+    if (input) {
+      input.value = match.title;
+    }
+
+    // Auto-select category chip if applicable
+    if (match.type && typeof selectCategoryChip === 'function') {
+      selectCategoryChip(match.type);
+    }
+
+    this.hide();
+
+    // Smoothly focus amount field so user can enter amount next
+    const amountInput = document.getElementById('amount');
+    if (amountInput) {
+      amountInput.focus();
+    }
+  },
+
+  hide() {
+    const listEl = document.getElementById('titleAutocompleteList');
+    if (listEl) {
+      listEl.style.display = 'none';
+      listEl.innerHTML = '';
+    }
+    this.activeSelectedIndex = -1;
+    this.currentMatches = [];
+  },
+
+  bindEvents() {
+    const titleInput = document.getElementById('title');
+    if (!titleInput) return;
+
+    titleInput.addEventListener('input', (e) => {
+      const val = e.target.value;
+      if (!val || val.trim().length === 0) {
+        this.hide();
+        return;
+      }
+      const suggestions = this.getSuggestions(val);
+      this.render(suggestions, val);
+    });
+
+    titleInput.addEventListener('focus', (e) => {
+      const val = e.target.value;
+      if (val && val.trim().length >= 1) {
+        const suggestions = this.getSuggestions(val);
+        this.render(suggestions, val);
+      }
+    });
+
+    titleInput.addEventListener('keydown', (e) => {
+      const listEl = document.getElementById('titleAutocompleteList');
+      if (!listEl || listEl.style.display === 'none' || this.currentMatches.length === 0) {
+        return;
+      }
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this.activeSelectedIndex = (this.activeSelectedIndex + 1) % this.currentMatches.length;
+        this.updateActiveHighlight();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        this.activeSelectedIndex = (this.activeSelectedIndex - 1 + this.currentMatches.length) % this.currentMatches.length;
+        this.updateActiveHighlight();
+      } else if (e.key === 'Enter') {
+        if (this.activeSelectedIndex >= 0) {
+          e.preventDefault();
+          this.selectByIndex(this.activeSelectedIndex);
+        }
+      } else if (e.key === 'Escape') {
+        this.hide();
+      }
+    });
+
+    // Close on click outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.autocomplete-wrapper')) {
+        this.hide();
+      }
+    });
+  },
+
+  updateActiveHighlight() {
+    const listEl = document.getElementById('titleAutocompleteList');
+    if (!listEl) return;
+    const items = listEl.querySelectorAll('.ac-item');
+    items.forEach((item, idx) => {
+      if (idx === this.activeSelectedIndex) {
+        item.classList.add('is-active');
+        item.scrollIntoView({ block: 'nearest' });
+      } else {
+        item.classList.remove('is-active');
+      }
+    });
+  }
+};
+
+// ==========================================================================
+// NATIVE APP-STYLE BOTTOM NAVIGATION & TAB CONTROLLER
+// ==========================================================================
+let currentActiveTab = 'dashboard';
+
+function switchNavTab(tabName) {
+  if (!tabName) tabName = 'dashboard';
+  currentActiveTab = tabName;
+
+  // 1. Update Panes
+  const allPanes = document.querySelectorAll('.app-tab-pane');
+  allPanes.forEach(pane => {
+    pane.classList.remove('active');
+  });
+
+  const targetPaneId = 'view' + tabName.charAt(0).toUpperCase() + tabName.slice(1);
+  const targetPane = document.getElementById(targetPaneId);
+  if (targetPane) {
+    targetPane.classList.add('active');
+    targetPane.scrollTop = 0;
+  }
+
+  // 2. Update Bottom Nav Items
+  const allNavItems = document.querySelectorAll('.bottom-nav-bar .nav-item');
+  allNavItems.forEach(item => {
+    item.classList.remove('active');
+  });
+
+  const activeNavItem = document.getElementById('navItem' + tabName.charAt(0).toUpperCase() + tabName.slice(1));
+  if (activeNavItem) {
+    activeNavItem.classList.add('active');
+  }
+
+  // 3. Update Top Bar Title & Subtitle Dynamically
+  const topTitle = document.getElementById('topNavAppTitle');
+  const topSubtitle = document.getElementById('topNavAppSubtitle');
+  
+  const titles = {
+    dashboard: { title: 'SmartFlow', sub: 'Real-time Cloud Sync' },
+    add: { title: 'New Entry', sub: 'Record Financial Flow' },
+    history: { title: 'Transactions', sub: 'Audit & Search Ledger' },
+    analytics: { title: 'Reports', sub: 'Financial Health & Budget' },
+    settings: { title: 'Settings', sub: 'Preferences & Security' }
+  };
+
+  const meta = titles[tabName] || titles.dashboard;
+  if (topTitle) topTitle.innerText = meta.title;
+  if (topSubtitle) topSubtitle.innerText = meta.sub;
+
+  // 4. Tab Specific Actions
+  if (tabName === 'add') {
+    setTimeout(() => {
+      const titleInput = document.getElementById('title');
+      if (titleInput) titleInput.focus();
+    }, 150);
+  } else if (tabName === 'history') {
+    if (typeof filterTransactions === 'function') {
+      filterTransactions();
+    }
+  } else if (tabName === 'dashboard') {
+    renderDashboardRecentList();
+  } else if (tabName === 'settings') {
+    updateSettingsTabUI();
+  }
+
+  // 5. Store active tab in session
+  try {
+    sessionStorage.setItem('smartflow_active_tab', tabName);
+  } catch (e) {}
+}
+
+function renderDashboardRecentList(filteredList) {
+  const container = document.getElementById('dashboardRecentList');
+  if (!container) return;
+
+  const source = (filteredList && filteredList.length > 0) ? filteredList : (currentTransactions || []);
+  const topItems = source.slice(0, 4);
+
+  if (topItems.length === 0) {
+    container.innerHTML = `
+      <div class="dash-empty-recent">
+        <i class="fa-solid fa-receipt"></i>
+        <span>No transactions recorded yet this month.</span>
+        <button type="button" class="btn-dash-mini-add" onclick="switchNavTab('add')">+ Add First Entry</button>
+      </div>
+    `;
+    return;
+  }
+
+  let html = '';
+  topItems.forEach(item => {
+    const isIncome = item.type === 'IN';
+    const sign = isIncome ? '+' : '-';
+    const amountClass = isIncome ? 'text-income' : 'text-expense';
+    const icon = isIncome ? 'fa-arrow-down-left' : 'fa-arrow-up-right';
+
+    html += `
+      <div class="dash-recent-item" onclick="switchNavTab('history')">
+        <div class="dash-recent-icon ${isIncome ? 'in' : 'out'}">
+          <i class="fa-solid ${icon}"></i>
+        </div>
+        <div class="dash-recent-info">
+          <span class="dash-recent-title">${escapeHtml(item.title || 'Untitled')}</span>
+          <span class="dash-recent-date">${escapeHtml(item.timestamp || '')}</span>
+        </div>
+        <div class="dash-recent-amount ${amountClass}">
+          ${sign} Rs. ${(item.amount || 0).toLocaleString()}
+        </div>
+      </div>
+    `;
+  });
+
+  container.innerHTML = html;
+}
+
+function updateSettingsTabUI() {
+  // Sync recurring count in settings
+  const rulesCount = document.getElementById('recurringCount')?.innerText || '0';
+  const settingsCount = document.getElementById('settingsRecurringCount');
+  if (settingsCount) settingsCount.innerText = rulesCount;
+
+  // Sync theme buttons in settings
+  const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+  const btnDark = document.getElementById('themeDarkBtn');
+  const btnLight = document.getElementById('themeLightBtn');
+  if (btnDark) btnDark.classList.toggle('active', currentTheme === 'dark');
+  if (btnLight) btnLight.classList.toggle('active', currentTheme === 'light');
+
+  // Sync language select in settings
+  const langSelect = document.getElementById('settingsLangSelect');
+  if (langSelect && typeof currentLang !== 'undefined') {
+    langSelect.value = currentLang || 'en';
+  }
+
+  // Admin exclusive card visibility
+  const adminCard = document.getElementById('settingsAdminCard');
+  if (adminCard) {
+    const isAdmin = currentUser && currentUser.email === 'hyjano040@gmail.com';
+    adminCard.style.display = isAdmin ? 'block' : 'none';
+  }
+
+  // PIN settings card
+  const pinCard = document.getElementById('settingsPinCard');
+  if (pinCard && typeof isIPhoneSafari === 'function') {
+    pinCard.style.display = isIPhoneSafari() ? 'block' : 'none';
+  }
+
+  // Sync top nav user avatar mini
+  const topNavMini = document.getElementById('topNavMiniAvatar');
+  const avatarText = document.getElementById('userAvatar');
+  const nameTag = document.getElementById('userDisplayNameTag');
+  const topNavUserLabel = document.getElementById('topNavUserLabel');
+  if (topNavMini && avatarText) {
+    topNavMini.innerText = avatarText.innerText;
+  }
+  if (topNavUserLabel && nameTag) {
+    const shortName = (nameTag.innerText || 'Account').split(' ')[0];
+    topNavUserLabel.innerText = shortName.length > 10 ? shortName.slice(0, 8) + '..' : shortName;
+  }
+}
+
+function setAppTheme(themeName) {
+  if (themeName !== 'light' && themeName !== 'dark') themeName = 'dark';
+  document.documentElement.setAttribute('data-theme', themeName);
+  try {
+    localStorage.setItem('smartflow_theme', themeName);
+  } catch (e) {}
+  updateThemeIcon(themeName);
+  updateSettingsTabUI();
+  showToast(`Switched to ${themeName === 'dark' ? 'Dark Obsidian' : 'Light Executive'} mode`, 'info');
+}
+
+function changeLanguageFromSelect(lang) {
+  if (typeof applyLanguage === 'function') {
+    currentLang = lang;
+    try {
+      localStorage.setItem('smartflow_lang', lang);
+    } catch (e) {}
+    applyLanguage(lang);
+    showToast(`Language switched to ${lang === 'ur' ? 'اردو' : 'English'}`, 'info');
+  }
+}
+
+// Auto-initialize Autocomplete and Tab View on DOM load
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof SmartAutocomplete !== 'undefined') {
+    SmartAutocomplete.init();
+  }
+  const savedTab = sessionStorage.getItem('smartflow_active_tab') || 'dashboard';
+  switchNavTab(savedTab);
+});
