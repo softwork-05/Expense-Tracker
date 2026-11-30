@@ -40,6 +40,8 @@
 
   <!-- SheetJS with Full Cell Styling Support (xlsx-js-style) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <!-- Tesseract.js OCR Engine for Camera-Based Odometer Recognition -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 
 <body>
@@ -229,6 +231,34 @@
         <span class="auth-field-hint" id="authConfirmHint"></span>
       </div>
 
+      <!-- Account Type Selection (Only shown in Signup mode) -->
+      <div class="form-group" id="accountTypeGroup" style="display: none;">
+        <label class="form-label-styled"><i class="fa-solid fa-layer-group"></i> Select Account Tracking Mode</label>
+        <p class="account-type-intro">Choose your primary workflow. You can easily switch between modes anytime from
+          Settings without mixing data.</p>
+        <div class="account-type-grid">
+          <div class="account-type-card active" id="accTypeNormalCard" onclick="selectSignupAccountType('normal')">
+            <div class="acc-type-header">
+              <div class="acc-type-icon icon-emerald"><i class="fa-solid fa-wallet"></i></div>
+              <span class="acc-type-badge" id="badgeNormal"><i class="fa-solid fa-circle-check"></i> Selected</span>
+            </div>
+            <h4>Normal Expense Tracking</h4>
+            <p>Personal &amp; household budget, income, daily expenses, savings, and monthly financial analytics.</p>
+          </div>
+          <div class="account-type-card" id="accTypeCarCard" onclick="selectSignupAccountType('car')">
+            <div class="acc-type-header">
+              <div class="acc-type-icon icon-cyan"><i class="fa-solid fa-car"></i></div>
+              <span class="acc-type-badge" id="badgeCar" style="display: none;"><i class="fa-solid fa-circle-check"></i>
+                Selected</span>
+            </div>
+            <h4>Car Expense Tracking</h4>
+            <p>Vehicle fuel tracking, km/L fuel average, inDrive/Yango ride earnings, odometer OCR, &amp; net profit.
+            </p>
+          </div>
+        </div>
+        <input type="hidden" id="selectedAccountType" value="normal">
+      </div>
+
       <div class="auth-actions">
         <button type="button" id="loginBtn" class="btn-primary" onclick="handleLogin()">
           <span>Log In</span> <i class="fa-solid fa-arrow-right"></i>
@@ -338,6 +368,13 @@
       </div>
 
       <div class="user-meta-bar">
+        <!-- Mode Switcher Pill in Top Bar -->
+        <button type="button" id="topModeSwitchBtn" class="btn-mode-pill" onclick="switchActiveAppMode('car')"
+          title="Switch to Car Expense Tracking">
+          <i class="fa-solid fa-car"></i>
+          <span class="mode-pill-text">Car Mode</span>
+        </button>
+
         <!-- Quick 4-Digit PIN Access Button (Exclusively for iPhone Safari) -->
         <button type="button" id="appPinBtn" class="btn-pin-pill" onclick="openPinSetupModal()" style="display: none;"
           title="Manage 4-Digit Quick PIN (iPhone Safari)">
@@ -1002,6 +1039,27 @@
             </div>
           </div>
 
+          <!-- Active Tracking Mode Switcher Card -->
+          <div class="settings-card highlight-card">
+            <div class="settings-card-head">
+              <i class="fa-solid fa-arrows-split-up-and-left text-cyan"></i>
+              <h4>Active Tracking Mode</h4>
+            </div>
+            <p class="settings-desc">Switch seamlessly between Normal Expenses and Car Expense Tracking without mixing
+              or deleting your records.</p>
+            <div class="mode-switcher-pill-group">
+              <button type="button" class="mode-pill-btn active" id="modePillNormal"
+                onclick="switchActiveAppMode('normal')">
+                <i class="fa-solid fa-wallet"></i>
+                <span>Normal Expenses</span>
+              </button>
+              <button type="button" class="mode-pill-btn" id="modePillCar" onclick="switchActiveAppMode('car')">
+                <i class="fa-solid fa-car"></i>
+                <span>Car Tracking</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Preferences & Theme Card -->
           <div class="settings-card">
             <div class="settings-card-head">
@@ -1157,6 +1215,1532 @@
     </div>
 
   </div> <!-- /appSection -->
+
+  <!-- ==========================================================================
+       3. CAR EXPENSE TRACKING MODE (Complete Independent Neo-Fintech Suite)
+       ========================================================================== -->
+  <div id="carAppSection" class="container app-card app-native-container is-hidden" style="display: none;">
+
+    <!-- Top Car Header Bar -->
+    <header class="header-bar app-top-bar car-top-bar">
+      <div class="brand-identity">
+        <div class="brand-logo-small car-emblem-badge">
+          <i class="fa-solid fa-car-side"></i>
+        </div>
+        <div class="brand-title-stack">
+          <div class="brand-title-row">
+            <h2 class="vaultix-gold-title-sm" id="carTopNavTitle">SmartFlow Auto</h2>
+            <span class="vault-status-pill car-status-pill">
+              <span class="vault-status-dot car-dot"></span>
+              <span id="carTopModeBadge">CAR TRACKING MODE</span>
+            </span>
+          </div>
+          <span class="header-subtitle" id="carTopNavSubtitle">Fleet &amp; Rides P&amp;L Suite</span>
+        </div>
+      </div>
+
+      <div class="user-meta-bar car-meta-bar">
+        <!-- Vehicle Switcher Dropdown Button -->
+        <div class="vehicle-selector-wrapper">
+          <button type="button" class="btn-vehicle-pill" onclick="toggleVehicleDropdown()" id="btnActiveVehicle"
+            title="Switch Active Vehicle">
+            <i class="fa-solid fa-car"></i>
+            <span id="activeVehicleLabel">Select Car</span>
+            <i class="fa-solid fa-chevron-down pill-arrow"></i>
+          </button>
+          <div class="vehicle-dropdown-menu" id="vehicleDropdownMenu" style="display: none;">
+            <div class="vehicle-dropdown-header">
+              <span>My Vehicles</span>
+              <button type="button" class="btn-add-vehicle-sm" onclick="openVehicleModal('add')"
+                title="Add New Vehicle">
+                <i class="fa-solid fa-plus"></i> New
+              </button>
+            </div>
+            <div class="vehicle-list-group" id="vehicleDropdownList">
+              <!-- Dynamically populated vehicles -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Mode Switcher Pill to switch back to Normal Expenses -->
+        <button type="button" id="carBackToNormalBtn" class="btn-mode-pill btn-mode-normal-pill"
+          onclick="switchActiveAppMode('normal')" title="Switch to Normal Expense Tracking">
+          <i class="fa-solid fa-wallet"></i>
+          <span class="mode-pill-text">Normal Mode</span>
+        </button>
+
+        <!-- Quick Profile Pill -->
+        <div class="top-nav-profile-pill" onclick="switchCarNavTab('carSettings')" title="Car Settings">
+          <div class="user-avatar-mini" id="carTopNavMiniAvatar">C</div>
+          <span class="top-nav-user-label" id="carTopNavUserLabel">Settings</span>
+        </div>
+
+        <button onclick="handleLogout()" class="btn-logout" title="Sign Out">
+          <i class="fa-solid fa-arrow-right-from-bracket"></i>
+          <span>Logout</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- CAR APP TAB VIEWPORT -->
+    <div class="app-tab-viewport car-tab-viewport" id="carTabViewport">
+
+      <!-- ====================================================================
+           CAR TAB 1: CAR DASHBOARD
+           ==================================================================== -->
+      <div id="viewCarDashboard" class="app-tab-pane active" data-cartab="dashboard">
+
+        <!-- Active Vehicle Banner -->
+        <div class="car-vehicle-hero-banner" id="carHeroBanner">
+          <div class="hero-car-info">
+            <div class="hero-car-avatar" id="heroCarAvatar">
+              <i class="fa-solid fa-car-side"></i>
+            </div>
+            <div class="hero-car-meta">
+              <div class="hero-car-title-row">
+                <h3 id="heroCarName">No Vehicle Configured</h3>
+                <span class="car-reg-badge" id="heroCarReg">---</span>
+                <span class="car-odo-badge" id="heroCarOdoBadge">0 km</span>
+              </div>
+              <p class="hero-car-sub" id="heroCarSpecs">Add your vehicle profile to start tracking fuel, mileage &amp;
+                rides</p>
+            </div>
+          </div>
+          <button type="button" class="btn-hero-manage" onclick="openVehicleModal('edit')"
+            title="Manage Vehicle Profile">
+            <i class="fa-solid fa-gear"></i>
+            <span>Manage</span>
+          </button>
+        </div>
+
+        <!-- Financial Overview Card (Today vs This Month) -->
+        <div class="car-overview-card">
+          <div class="overview-header">
+            <div class="overview-title-wrap">
+              <i class="fa-solid fa-chart-pie text-cyan"></i>
+              <strong>Financial Overview</strong>
+            </div>
+            <div class="overview-filter-pills">
+              <button type="button" class="overview-pill" id="btnCarOverviewToday"
+                onclick="setCarOverviewFilter('today')">Today</button>
+              <button type="button" class="overview-pill active" id="btnCarOverviewMonth"
+                onclick="setCarOverviewFilter('month')">This Month</button>
+            </div>
+          </div>
+          <div class="overview-metrics-grid">
+            <div class="overview-metric-cell">
+              <span class="overview-metric-label">Gross Revenue</span>
+              <h3 id="carOverviewEarnings" class="text-emerald">Rs. 0</h3>
+              <span class="overview-metric-sub" id="carOverviewRides">0 rides</span>
+            </div>
+            <div class="overview-metric-cell">
+              <span class="overview-metric-label">Total Outflow</span>
+              <h3 id="carOverviewExpenses" class="text-rose">Rs. 0</h3>
+              <span class="overview-metric-sub" id="carOverviewFuel">Fuel: Rs. 0</span>
+            </div>
+            <div class="overview-metric-cell highlight">
+              <span class="overview-metric-label">Net Take-Home</span>
+              <h3 id="carOverviewProfit" class="text-emerald">Rs. 0</h3>
+              <span class="overview-metric-sub" id="carOverviewMargin">Margin: 0%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick 5 Action Buttons Grid -->
+        <div class="car-quick-actions-bar">
+          <button type="button" class="car-quick-btn btn-action-fuel" onclick="switchCarNavTab('carFuel')">
+            <div class="car-action-icon"><i class="fa-solid fa-gas-pump"></i></div>
+            <span>Add Fuel</span>
+          </button>
+          <button type="button" class="car-quick-btn btn-action-scan" onclick="openOdometerScanner()">
+            <div class="car-action-icon"><i class="fa-solid fa-camera"></i></div>
+            <span>Scan Meter</span>
+          </button>
+          <button type="button" class="car-quick-btn btn-action-earn" onclick="switchCarNavTab('carEarnings')">
+            <div class="car-action-icon"><i class="fa-solid fa-money-bill-trend-up"></i></div>
+            <span>Add Earning</span>
+          </button>
+          <button type="button" class="car-quick-btn btn-action-expense" onclick="switchCarNavTab('carExpenses')">
+            <div class="car-action-icon"><i class="fa-solid fa-receipt"></i></div>
+            <span>Add Expense</span>
+          </button>
+          <button type="button" class="car-quick-btn btn-action-maint" onclick="switchCarNavTab('carMaintenance')">
+            <div class="car-action-icon"><i class="fa-solid fa-wrench"></i></div>
+            <span>Maintenance</span>
+          </button>
+        </div>
+
+        <!-- Maintenance & Service Alerts Box -->
+        <div class="car-alert-container" id="carMaintenanceAlertBox" style="display: none;">
+          <div class="car-alert-header">
+            <div class="car-alert-title">
+              <i class="fa-solid fa-triangle-exclamation text-amber"></i>
+              <strong>Maintenance Reminders</strong>
+            </div>
+            <span class="car-alert-count" id="carAlertCountBadge">0 alerts</span>
+          </div>
+          <div class="car-alert-list" id="carAlertItemsList">
+            <!-- Dynamic alerts -->
+          </div>
+        </div>
+
+        <!-- Section 3: Fuel Economy & Running Efficiency -->
+        <div class="car-section-header">
+          <div class="section-title-wrap">
+            <i class="fa-solid fa-gauge-high text-gold"></i>
+            <h3>Fuel Efficiency &amp; Running Costs</h3>
+          </div>
+          <span class="section-time-pill">Full-Tank Weighted</span>
+        </div>
+        <div class="car-kpi-grid car-kpi-grid-4">
+          <!-- Fuel Average km/L -->
+          <div class="car-kpi-card card-gold-bg">
+            <div class="car-kpi-icon-wrap"><i class="fa-solid fa-gauge"></i></div>
+            <div class="car-kpi-content">
+              <span class="car-kpi-label">Fuel Average</span>
+              <h3 id="carAvgEfficiency">-- km/L</h3>
+              <span class="car-kpi-sub" id="carL100kmSub">-- L / 100 km</span>
+            </div>
+          </div>
+          <!-- Total Petrol Purchased -->
+          <div class="car-kpi-card card-gold-bg">
+            <div class="car-kpi-icon-wrap"><i class="fa-solid fa-gas-pump"></i></div>
+            <div class="car-kpi-content">
+              <span class="car-kpi-label">Petrol Purchased</span>
+              <h3 id="carTotalLitres">0.0 L</h3>
+              <span class="car-kpi-sub" id="carTotalFuelCost">Rs. 0 Total</span>
+            </div>
+          </div>
+          <!-- Fuel Cost per km -->
+          <div class="car-kpi-card card-cyan-bg">
+            <div class="car-kpi-icon-wrap"><i class="fa-solid fa-road"></i></div>
+            <div class="car-kpi-content">
+              <span class="car-kpi-label">Fuel Cost / km</span>
+              <h3 id="carFuelCostPerKm">Rs. -- /km</h3>
+              <span class="car-kpi-sub">Direct fuel burn</span>
+            </div>
+          </div>
+          <!-- Total Running Cost per km -->
+          <div class="car-kpi-card card-purple-bg">
+            <div class="car-kpi-icon-wrap"><i class="fa-solid fa-coins"></i></div>
+            <div class="car-kpi-content">
+              <span class="car-kpi-label">Running Cost / km</span>
+              <h3 id="carTotalCostPerKm">Rs. -- /km</h3>
+              <span class="car-kpi-sub">Fuel + Maint + Parts</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 4: Mileage & Distance Analytics -->
+        <div class="car-section-header">
+          <div class="section-title-wrap">
+            <i class="fa-solid fa-tachograph-digital text-cyan"></i>
+            <h3>Odometer &amp; Distance Insights</h3>
+          </div>
+          <button type="button" class="btn-header-action" onclick="openOdometerScanner()">
+            <i class="fa-solid fa-camera"></i> Scan Meter
+          </button>
+        </div>
+        <div class="car-kpi-grid car-kpi-grid-4">
+          <!-- Latest Odometer -->
+          <div class="car-kpi-card card-blue-bg">
+            <div class="car-kpi-icon-wrap"><i class="fa-solid fa-tachometer-alt"></i></div>
+            <div class="car-kpi-content">
+              <span class="car-kpi-label">Latest Odometer</span>
+              <h3 id="carLatestOdometer">-- km</h3>
+              <span class="car-kpi-sub" id="carOdoLastUpdated">Not recorded yet</span>
+            </div>
+          </div>
+          <!-- Total Distance Travelled -->
+          <div class="car-kpi-card card-blue-bg">
+            <div class="car-kpi-icon-wrap"><i class="fa-solid fa-route"></i></div>
+            <div class="car-kpi-content">
+              <span class="car-kpi-label">Total Distance</span>
+              <h3 id="carTotalDistance">0 km</h3>
+              <span class="car-kpi-sub" id="carTripRangeSub">Since baseline odometer</span>
+            </div>
+          </div>
+          <!-- Daily Avg Distance -->
+          <div class="car-kpi-card card-neutral-bg">
+            <div class="car-kpi-icon-wrap"><i class="fa-solid fa-chart-column"></i></div>
+            <div class="car-kpi-content">
+              <span class="car-kpi-label">Daily Avg Distance</span>
+              <h3 id="carAvgDailyKm">-- km/day</h3>
+              <span class="car-kpi-sub" id="carMonthlyAvgKm">-- km/mo</span>
+            </div>
+          </div>
+          <!-- Efficiency Extremes -->
+          <div class="car-kpi-card card-neutral-bg">
+            <div class="car-kpi-icon-wrap"><i class="fa-solid fa-arrow-trend-up"></i></div>
+            <div class="car-kpi-content">
+              <span class="car-kpi-label">Best / Worst Avg</span>
+              <h3 id="carBestWorstAvg">-- / --</h3>
+              <span class="car-kpi-sub">Best &amp; Worst km/L</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 5: Recent Fleet Activity -->
+        <div class="car-recent-activity-card" id="carRecentActivityCard">
+          <div class="car-card-header" style="margin-bottom: 8px;">
+            <div class="card-title-wrap">
+              <i class="fa-solid fa-bolt text-gold"></i>
+              <h4 style="font-size: 0.95rem; font-weight: 700; color: #f8fafc; margin: 0;">Recent Fleet Activity</h4>
+            </div>
+            <span style="font-size: 0.72rem; color: #94a3b8;">Latest 5 Logs</span>
+          </div>
+          <div class="recent-act-list" id="carRecentActivityList">
+            <!-- Dynamic stream of fuel, earnings, and expenses -->
+          </div>
+        </div>
+
+        <div style="height: 30px;"></div>
+      </div> <!-- /viewCarDashboard -->
+
+
+      <!-- ====================================================================
+           CAR TAB 2: FUEL TRACKING
+           ==================================================================== -->
+      <div id="viewCarFuel" class="app-tab-pane" data-cartab="fuel">
+
+        <div class="car-pane-header">
+          <div>
+            <h3>Petrol &amp; Fuel Tracking</h3>
+            <p>Record refuellings with 3-way auto calculation &amp; full-tank tracking</p>
+          </div>
+          <button type="button" class="btn-pane-action" onclick="switchCarNavTab('carDashboard')">
+            <i class="fa-solid fa-arrow-left"></i> Dashboard
+          </button>
+        </div>
+
+        <!-- Add Fuel Form Card -->
+        <div class="car-card form-card">
+          <div class="car-card-header">
+            <div class="card-title-wrap">
+              <i class="fa-solid fa-gas-pump text-gold"></i>
+              <h4>Log Petrol Refill</h4>
+            </div>
+            <span class="card-header-badge">PKR Currency</span>
+          </div>
+
+          <form id="carFuelForm" onsubmit="event.preventDefault(); saveCarFuelEntry();" class="car-styled-form">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="fuelDate"><i class="fa-regular fa-calendar"></i> Refill Date &amp; Time</label>
+                <div class="input-wrapper">
+                  <input type="datetime-local" id="fuelDate" required>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="fuelVehicleSelect"><i class="fa-solid fa-car"></i> Vehicle</label>
+                <div class="input-wrapper">
+                  <select id="fuelVehicleSelect" required>
+                    <!-- Populated dynamically -->
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3-Way Auto Calculation Group -->
+            <div class="math-3way-banner">
+              <i class="fa-solid fa-calculator"></i>
+              <span>Enter any <strong>two</strong> values below — the third will calculate automatically!</span>
+            </div>
+
+            <div class="form-grid-3">
+              <!-- Price per Litre -->
+              <div class="form-group">
+                <label for="fuelPricePerLitre"><i class="fa-solid fa-tag"></i> Price / Litre (Rs.)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="fuelPricePerLitre" step="0.01" min="1" placeholder="e.g. 280.50"
+                    oninput="calculate3WayFuel('price')">
+                </div>
+              </div>
+              <!-- Litres -->
+              <div class="form-group">
+                <label for="fuelLitres"><i class="fa-solid fa-droplet"></i> Litres</label>
+                <div class="input-wrapper">
+                  <input type="number" id="fuelLitres" step="0.01" min="0.1" placeholder="e.g. 35.65"
+                    oninput="calculate3WayFuel('litres')">
+                </div>
+              </div>
+              <!-- Total Amount Paid -->
+              <div class="form-group">
+                <label for="fuelTotalAmount"><i class="fa-solid fa-coins"></i> Total Amount (Rs.)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="fuelTotalAmount" step="0.01" min="1" placeholder="e.g. 10000"
+                    oninput="calculate3WayFuel('total')">
+                </div>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <!-- Current Odometer Reading with Camera Scan Button -->
+              <div class="form-group">
+                <label for="fuelOdometer"><i class="fa-solid fa-tachometer-alt"></i> Current Odometer (km)</label>
+                <div class="input-with-action-wrapper">
+                  <input type="number" id="fuelOdometer" step="1" min="0" placeholder="e.g. 48500" required>
+                  <button type="button" class="btn-input-scan" onclick="openOdometerScanner('fuelOdometer')"
+                    title="Scan Odometer Reading with Camera">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>Scan</span>
+                  </button>
+                </div>
+                <span class="field-hint" id="fuelOdoHint">Required for fuel average calculation</span>
+              </div>
+
+              <!-- Full Tank Refill Toggle -->
+              <div class="form-group">
+                <label class="toggle-switch-label">
+                  <input type="checkbox" id="fuelIsFullTank" checked>
+                  <span class="toggle-slider"></span>
+                  <div class="toggle-text-wrap">
+                    <strong>Full Tank Refill</strong>
+                    <span class="toggle-sub">Turn ON when tank was filled to 100% full capacity</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <!-- Petrol Station Name (Optional) -->
+              <div class="form-group">
+                <label for="fuelStation"><i class="fa-solid fa-location-dot"></i> Petrol Station (Optional)</label>
+                <div class="input-wrapper">
+                  <input type="text" id="fuelStation" placeholder="e.g. Shell F-7, Total Parco">
+                </div>
+              </div>
+
+              <!-- Notes -->
+              <div class="form-group">
+                <label for="fuelNotes"><i class="fa-regular fa-comment"></i> Notes (Optional)</label>
+                <div class="input-wrapper">
+                  <input type="text" id="fuelNotes" placeholder="e.g. High octane mix, motorway refill">
+                </div>
+              </div>
+            </div>
+
+            <div class="form-actions-row">
+              <button type="submit" class="btn-car-primary" id="btnSaveFuel">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span>Save Fuel Refill</span>
+              </button>
+              <button type="button" class="btn-car-secondary" onclick="resetCarFuelForm()">
+                <i class="fa-solid fa-rotate-left"></i> Reset
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Fuel History List Card -->
+        <div class="car-card history-card">
+          <div class="car-card-header">
+            <div class="card-title-wrap">
+              <i class="fa-solid fa-clock-rotate-left text-cyan"></i>
+              <h4>Fuel Refill History</h4>
+            </div>
+            <div class="history-controls">
+              <input type="text" id="fuelSearchInput" placeholder="Search station, notes..."
+                oninput="filterFuelHistory()" class="table-search-input">
+              <span class="history-count-badge" id="fuelHistoryCount">0 Refills</span>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="car-styled-table" id="fuelHistoryTable">
+              <thead>
+                <tr>
+                  <th>Date &amp; Time</th>
+                  <th>Litres</th>
+                  <th>Price/L</th>
+                  <th>Total Cost</th>
+                  <th>Odometer</th>
+                  <th>Interval / km/L</th>
+                  <th>Tank</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="fuelHistoryBody">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+          <div id="fuelEmptyState" class="empty-state-box" style="display: none;">
+            <i class="fa-solid fa-gas-pump"></i>
+            <h5>No Fuel Refills Logged</h5>
+            <p>Log your petrol refills using the form above to track fuel efficiency and spending.</p>
+          </div>
+        </div>
+
+        <div style="height: 30px;"></div>
+      </div> <!-- /viewCarFuel -->
+
+
+      <!-- ====================================================================
+           CAR TAB 3: RIDE EARNINGS (inDrive, Yango, Bykea, Private, Other)
+           ==================================================================== -->
+      <div id="viewCarEarnings" class="app-tab-pane" data-cartab="earnings">
+
+        <div class="car-pane-header">
+          <div>
+            <h3>Ride-Hailing &amp; Trips Earnings</h3>
+            <p>Track inDrive, Yango, Bykea &amp; private ride income with net profit calculation</p>
+          </div>
+          <button type="button" class="btn-pane-action" onclick="switchCarNavTab('carDashboard')">
+            <i class="fa-solid fa-arrow-left"></i> Dashboard
+          </button>
+        </div>
+
+        <!-- Add Earning Form Card -->
+        <div class="car-card form-card">
+          <div class="car-card-header">
+            <div class="card-title-wrap">
+              <i class="fa-solid fa-money-bill-wave text-emerald"></i>
+              <h4>Record Ride Earnings</h4>
+            </div>
+            <span class="card-header-badge">Gross &bull; Commission &bull; Net</span>
+          </div>
+
+          <form id="carEarningsForm" onsubmit="event.preventDefault(); saveCarEarningsEntry();" class="car-styled-form">
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="earnDate"><i class="fa-regular fa-calendar"></i> Date &amp; Time</label>
+                <div class="input-wrapper">
+                  <input type="datetime-local" id="earnDate" required>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="earnVehicleSelect"><i class="fa-solid fa-car"></i> Vehicle</label>
+                <div class="input-wrapper">
+                  <select id="earnVehicleSelect" required>
+                    <!-- Populated dynamically -->
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="earnPlatformSelect"><i class="fa-solid fa-layer-group"></i> Platform</label>
+                <div class="input-wrapper">
+                  <select id="earnPlatformSelect" onchange="onEarningsPlatformChange(this.value)" required>
+                    <option value="inDrive">inDrive</option>
+                    <option value="Yango">Yango</option>
+                    <option value="Bykea">Bykea</option>
+                    <option value="Private Ride">Private Ride</option>
+                    <option value="Other">Other / Custom</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Custom Platform Input (If Other selected) -->
+            <div class="form-group" id="customPlatformGroup" style="display: none;">
+              <label for="earnCustomPlatform"><i class="fa-solid fa-pen"></i> Specify Custom Platform Name</label>
+              <div class="input-wrapper">
+                <input type="text" id="earnCustomPlatform" placeholder="e.g. Careem, Uber, Airport Shuttle">
+              </div>
+            </div>
+
+            <!-- Earnings Math Card -->
+            <div class="earnings-math-grid">
+              <!-- Gross Earnings -->
+              <div class="form-group">
+                <label for="earnGross"><i class="fa-solid fa-money-bill"></i> Gross Fare (Rs.)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="earnGross" step="1" min="0" placeholder="e.g. 5200" required
+                    oninput="calculateNetEarnings()">
+                </div>
+              </div>
+              <!-- Platform Commission -->
+              <div class="form-group">
+                <label for="earnCommission"><i class="fa-solid fa-percent"></i> Commission (Rs.)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="earnCommission" step="1" min="0" placeholder="e.g. 500"
+                    oninput="calculateNetEarnings()">
+                </div>
+              </div>
+              <!-- Tips -->
+              <div class="form-group">
+                <label for="earnTips"><i class="fa-solid fa-gift"></i> Tips (Rs.)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="earnTips" step="1" min="0" placeholder="e.g. 200"
+                    oninput="calculateNetEarnings()">
+                </div>
+              </div>
+              <!-- Net Earnings (Auto calculated) -->
+              <div class="form-group net-calc-highlight">
+                <label for="earnNet"><i class="fa-solid fa-scale-balanced"></i> Net Earnings (Rs.)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="earnNet" step="1" placeholder="Rs. 0" readonly>
+                </div>
+                <span class="field-hint">Gross + Tips &minus; Commission</span>
+              </div>
+            </div>
+
+            <div class="form-grid-3">
+              <!-- Number of Rides -->
+              <div class="form-group">
+                <label for="earnRidesCount"><i class="fa-solid fa-hashtag"></i> Number of Rides</label>
+                <div class="input-wrapper">
+                  <input type="number" id="earnRidesCount" step="1" min="1" value="1" required>
+                </div>
+              </div>
+              <!-- Distance Travelled (Optional) -->
+              <div class="form-group">
+                <label for="earnDistance"><i class="fa-solid fa-route"></i> Distance (km, optional)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="earnDistance" step="0.1" min="0" placeholder="e.g. 64.5">
+                </div>
+              </div>
+              <!-- Payment Method -->
+              <div class="form-group">
+                <label for="earnPaymentMethod"><i class="fa-solid fa-wallet"></i> Payment Method</label>
+                <div class="input-wrapper">
+                  <select id="earnPaymentMethod" required>
+                    <option value="Cash">Cash</option>
+                    <option value="Easypaisa">Easypaisa</option>
+                    <option value="JazzCash">JazzCash</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Notes -->
+            <div class="form-group">
+              <label for="earnNotes"><i class="fa-regular fa-comment"></i> Notes / Ride Description (Optional)</label>
+              <div class="input-wrapper">
+                <input type="text" id="earnNotes" placeholder="e.g. Morning rush hour shift, airport dropoff">
+              </div>
+            </div>
+
+            <div class="form-actions-row">
+              <button type="submit" class="btn-car-primary" id="btnSaveEarnings">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span>Save Ride Earnings</span>
+              </button>
+              <button type="button" class="btn-car-secondary" onclick="resetCarEarningsForm()">
+                <i class="fa-solid fa-rotate-left"></i> Reset
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Earnings History List Card -->
+        <div class="car-card history-card">
+          <div class="car-card-header">
+            <div class="card-title-wrap">
+              <i class="fa-solid fa-clock-rotate-left text-emerald"></i>
+              <h4>Earnings History &amp; Platform Ledger</h4>
+            </div>
+            <div class="history-controls">
+              <select id="earnPlatformFilter" onchange="filterEarningsHistory()" class="table-filter-select">
+                <option value="all">All Platforms</option>
+                <option value="inDrive">inDrive</option>
+                <option value="Yango">Yango</option>
+                <option value="Bykea">Bykea</option>
+                <option value="Private Ride">Private Ride</option>
+                <option value="Other">Other</option>
+              </select>
+              <span class="history-count-badge" id="earnHistoryCount">0 Entries</span>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="car-styled-table" id="earningsHistoryTable">
+              <thead>
+                <tr>
+                  <th>Date &amp; Time</th>
+                  <th>Platform</th>
+                  <th>Rides</th>
+                  <th>Gross</th>
+                  <th>Commission</th>
+                  <th>Tips</th>
+                  <th>Net Take-Home</th>
+                  <th>Payment</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="earningsHistoryBody">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+          <div id="earningsEmptyState" class="empty-state-box" style="display: none;">
+            <i class="fa-solid fa-money-bill-wave"></i>
+            <h5>No Ride Earnings Recorded</h5>
+            <p>Record your daily or per-ride earnings from inDrive, Yango, or private trips above.</p>
+          </div>
+        </div>
+
+        <div style="height: 30px;"></div>
+      </div> <!-- /viewCarEarnings -->
+
+
+      <!-- ====================================================================
+           CAR TAB 4: CAR EXPENSES
+           ==================================================================== -->
+      <div id="viewCarExpenses" class="app-tab-pane" data-cartab="expenses">
+
+        <div class="car-pane-header">
+          <div>
+            <h3>Car Expenses &amp; Upkeep</h3>
+            <p>Log maintenance, parts, repairs, taxes &amp; operational costs (Fuel counted separately)</p>
+          </div>
+          <button type="button" class="btn-pane-action" onclick="switchCarNavTab('carDashboard')">
+            <i class="fa-solid fa-arrow-left"></i> Dashboard
+          </button>
+        </div>
+
+        <!-- Add Expense Form Card -->
+        <div class="car-card form-card">
+          <div class="car-card-header">
+            <div class="card-title-wrap">
+              <i class="fa-solid fa-wrench text-purple"></i>
+              <h4>Record Car Expense</h4>
+            </div>
+            <span class="card-header-badge">17 Standard Categories</span>
+          </div>
+
+          <form id="carExpenseForm" onsubmit="event.preventDefault(); saveCarExpenseEntry();" class="car-styled-form">
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="carExpCategory"><i class="fa-solid fa-list"></i> Category</label>
+                <div class="input-wrapper">
+                  <select id="carExpCategory" onchange="onCarExpenseCategoryChange(this.value)" required>
+                    <option value="Engine Oil">Engine Oil</option>
+                    <option value="Oil Filter">Oil Filter</option>
+                    <option value="Air Filter">Air Filter</option>
+                    <option value="Car Wash">Car Wash</option>
+                    <option value="Tyres">Tyres / Puncture</option>
+                    <option value="Battery">Battery</option>
+                    <option value="Repairs">Repairs &amp; Labour</option>
+                    <option value="Spare Parts">Spare Parts</option>
+                    <option value="AC Service">AC Service &amp; Gas</option>
+                    <option value="Wheel Alignment">Wheel Alignment</option>
+                    <option value="Parking">Parking Fee</option>
+                    <option value="Toll Tax">Toll Tax / M-Tag</option>
+                    <option value="Token Tax">Token Tax / Reg</option>
+                    <option value="Insurance">Car Insurance</option>
+                    <option value="Car Instalment">Car Monthly Instalment</option>
+                    <option value="Other">Other / Custom</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="carExpAmount"><i class="fa-solid fa-coins"></i> Amount Paid (Rs.)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="carExpAmount" step="1" min="1" placeholder="e.g. 4500" required>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="carExpDate"><i class="fa-regular fa-calendar"></i> Date &amp; Time</label>
+                <div class="input-wrapper">
+                  <input type="datetime-local" id="carExpDate" required>
+                </div>
+              </div>
+            </div>
+
+            <!-- Custom Category Input -->
+            <div class="form-group" id="customCarExpCategoryGroup" style="display: none;">
+              <label for="carExpCustomCategory"><i class="fa-solid fa-pen"></i> Specify Custom Category</label>
+              <div class="input-wrapper">
+                <input type="text" id="carExpCustomCategory" placeholder="e.g. Ceramic Coating, Seat Covers">
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="carExpVehicleSelect"><i class="fa-solid fa-car"></i> Vehicle</label>
+                <div class="input-wrapper">
+                  <select id="carExpVehicleSelect" required>
+                    <!-- Populated dynamically -->
+                  </select>
+                </div>
+              </div>
+              <!-- Odometer with Scanner Button -->
+              <div class="form-group">
+                <label for="carExpOdometer"><i class="fa-solid fa-tachometer-alt"></i> Current Odometer (km,
+                  optional)</label>
+                <div class="input-with-action-wrapper">
+                  <input type="number" id="carExpOdometer" step="1" min="0" placeholder="e.g. 52000">
+                  <button type="button" class="btn-input-scan" onclick="openOdometerScanner('carExpOdometer')"
+                    title="Scan Odometer Reading with Camera">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>Scan</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Notes -->
+            <div class="form-group">
+              <label for="carExpNotes"><i class="fa-regular fa-comment"></i> Notes / Workshop Name (Optional)</label>
+              <div class="input-wrapper">
+                <input type="text" id="carExpNotes" placeholder="e.g. Guard filter, Havoline 10W-40, Toyota Dealership">
+              </div>
+            </div>
+
+            <div class="form-actions-row">
+              <button type="submit" class="btn-car-primary" id="btnSaveCarExpense">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span>Save Car Expense</span>
+              </button>
+              <button type="button" class="btn-car-secondary" onclick="resetCarExpenseForm()">
+                <i class="fa-solid fa-rotate-left"></i> Reset
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Expense History List Card -->
+        <div class="car-card history-card">
+          <div class="car-card-header">
+            <div class="card-title-wrap">
+              <i class="fa-solid fa-clock-rotate-left text-purple"></i>
+              <h4>Car Expense History</h4>
+            </div>
+            <div class="history-controls">
+              <select id="carExpCategoryFilter" onchange="filterCarExpensesHistory()" class="table-filter-select">
+                <option value="all">All Categories</option>
+                <option value="Engine Oil">Engine Oil</option>
+                <option value="Oil Filter">Oil Filter</option>
+                <option value="Air Filter">Air Filter</option>
+                <option value="Car Wash">Car Wash</option>
+                <option value="Tyres">Tyres</option>
+                <option value="Battery">Battery</option>
+                <option value="Repairs">Repairs</option>
+                <option value="Spare Parts">Spare Parts</option>
+                <option value="AC Service">AC Service</option>
+                <option value="Wheel Alignment">Wheel Alignment</option>
+                <option value="Parking">Parking</option>
+                <option value="Toll Tax">Toll Tax</option>
+                <option value="Token Tax">Token Tax</option>
+                <option value="Insurance">Insurance</option>
+                <option value="Car Instalment">Car Instalment</option>
+                <option value="Other">Other</option>
+              </select>
+              <span class="history-count-badge" id="carExpHistoryCount">0 Expenses</span>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="car-styled-table" id="carExpensesHistoryTable">
+              <thead>
+                <tr>
+                  <th>Date &amp; Time</th>
+                  <th>Category</th>
+                  <th>Amount</th>
+                  <th>Odometer</th>
+                  <th>Notes</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="carExpensesHistoryBody">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+          <div id="carExpensesEmptyState" class="empty-state-box" style="display: none;">
+            <i class="fa-solid fa-receipt"></i>
+            <h5>No Car Expenses Recorded</h5>
+            <p>Log maintenance, parts, or taxes using the form above.</p>
+          </div>
+        </div>
+
+        <div style="height: 30px;"></div>
+      </div> <!-- /viewCarExpenses -->
+
+
+      <!-- ====================================================================
+           CAR TAB 5: MAINTENANCE & SERVICE SCHEDULE
+           ==================================================================== -->
+      <div id="viewCarMaintenance" class="app-tab-pane" data-cartab="maintenance">
+
+        <div class="car-pane-header">
+          <div>
+            <h3>Maintenance &amp; Service Reminders</h3>
+            <p>Schedule oil changes, filter renewals, tyre rotations &amp; general servicing</p>
+          </div>
+          <button type="button" class="btn-pane-action" onclick="switchCarNavTab('carDashboard')">
+            <i class="fa-solid fa-arrow-left"></i> Dashboard
+          </button>
+        </div>
+
+        <!-- Reminders Overview Cards -->
+        <div class="maint-reminders-grid" id="maintRemindersContainer">
+          <!-- Dynamic reminder cards (Engine Oil, Oil Filter, Air Filter, Tyres, Battery, Service) -->
+        </div>
+
+        <!-- Log Completed Service Form Card -->
+        <div class="car-card form-card">
+          <div class="car-card-header">
+            <div class="card-title-wrap">
+              <i class="fa-solid fa-clipboard-check text-cyan"></i>
+              <h4>Log Completed Maintenance Service</h4>
+            </div>
+            <span class="card-header-badge">Updates Service Benchmark</span>
+          </div>
+
+          <form id="carMaintForm" onsubmit="event.preventDefault(); saveCarMaintenanceEntry();" class="car-styled-form">
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="maintCategory"><i class="fa-solid fa-screwdriver-wrench"></i> Maintenance Type</label>
+                <div class="input-wrapper">
+                  <select id="maintCategory" required>
+                    <option value="Engine Oil">Engine Oil Replacement</option>
+                    <option value="Oil & Air Filter">Oil &amp; Air Filters</option>
+                    <option value="Brake Pads">Brake Pads &amp; Fluid</option>
+                    <option value="Tyres">Tyre Replacement / Rotation</option>
+                    <option value="Battery">Battery Replacement</option>
+                    <option value="General Tuning">General Tuning &amp; Spark Plugs</option>
+                    <option value="AC Service">AC Service &amp; Gas Refill</option>
+                    <option value="Coolant">Radiator Coolant Flush</option>
+                    <option value="Transmission Fluid">Gear / Transmission Fluid</option>
+                    <option value="Other">Other Service</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="maintCost"><i class="fa-solid fa-coins"></i> Service Cost (Rs.)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="maintCost" step="1" min="0" placeholder="e.g. 7500" required>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="maintDate"><i class="fa-regular fa-calendar"></i> Service Date</label>
+                <div class="input-wrapper">
+                  <input type="date" id="maintDate" required>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <!-- Service Odometer with Scanner Button -->
+              <div class="form-group">
+                <label for="maintOdometer"><i class="fa-solid fa-tachometer-alt"></i> Service Odometer (km)</label>
+                <div class="input-with-action-wrapper">
+                  <input type="number" id="maintOdometer" step="1" min="0" placeholder="e.g. 50000" required>
+                  <button type="button" class="btn-input-scan" onclick="openOdometerScanner('maintOdometer')"
+                    title="Scan Odometer Reading with Camera">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>Scan</span>
+                  </button>
+                </div>
+              </div>
+              <!-- Next Service Odometer (Recommended km) -->
+              <div class="form-group">
+                <label for="maintNextOdometer"><i class="fa-solid fa-forward"></i> Next Service Due at (km)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="maintNextOdometer" step="1" min="0" placeholder="e.g. 55000">
+                </div>
+                <span class="field-hint">e.g. +5,000 km for engine oil</span>
+              </div>
+            </div>
+
+            <!-- Notes -->
+            <div class="form-group">
+              <label for="maintNotes"><i class="fa-regular fa-comment"></i> Workshop &amp; Brand Notes</label>
+              <div class="input-wrapper">
+                <input type="text" id="maintNotes"
+                  placeholder="e.g. Shell Helix Ultra 5W-30, genuine Toyota oil filter">
+              </div>
+            </div>
+
+            <div class="form-actions-row">
+              <button type="submit" class="btn-car-primary" id="btnSaveMaintenance">
+                <i class="fa-solid fa-check-double"></i>
+                <span>Log Maintenance &amp; Update Reminders</span>
+              </button>
+              <button type="button" class="btn-car-secondary" onclick="resetCarMaintForm()">
+                <i class="fa-solid fa-rotate-left"></i> Reset
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Maintenance History Table -->
+        <div class="car-card history-card">
+          <div class="car-card-header">
+            <div class="card-title-wrap">
+              <i class="fa-solid fa-clock-rotate-left text-cyan"></i>
+              <h4>Service Log History</h4>
+            </div>
+            <span class="history-count-badge" id="maintHistoryCount">0 Services</span>
+          </div>
+
+          <div class="table-responsive">
+            <table class="car-styled-table" id="maintHistoryTable">
+              <thead>
+                <tr>
+                  <th>Service Date</th>
+                  <th>Maintenance Type</th>
+                  <th>Cost</th>
+                  <th>Service km</th>
+                  <th>Next Due km</th>
+                  <th>Notes</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="maintHistoryBody">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+          <div id="maintEmptyState" class="empty-state-box" style="display: none;">
+            <i class="fa-solid fa-wrench"></i>
+            <h5>No Maintenance Logged</h5>
+            <p>Keep your vehicle reliable by logging services and tracking upkeep intervals.</p>
+          </div>
+        </div>
+
+        <div style="height: 30px;"></div>
+      </div> <!-- /viewCarMaintenance -->
+
+
+      <!-- ====================================================================
+           CAR TAB 6: REPORTS & ANALYTICS (P&L, Trends, CSV Export)
+           ==================================================================== -->
+      <div id="viewCarAnalytics" class="app-tab-pane" data-cartab="analytics">
+
+        <div class="car-pane-header">
+          <div>
+            <h3>Car Analytics &amp; Profit Ledger</h3>
+            <p>Comprehensive P&amp;L breakdown, fuel price trend, platform comparisons &amp; export</p>
+          </div>
+          <button type="button" class="btn-export-csv" onclick="exportCarAnalyticsCSV()"
+            title="Export complete car records as CSV">
+            <i class="fa-solid fa-file-csv"></i>
+            <span>Export CSV</span>
+          </button>
+        </div>
+
+        <!-- Date Range Filter Selector -->
+        <div class="car-filter-bar">
+          <div class="car-filter-pills">
+            <button type="button" class="car-filter-pill" data-range="today"
+              onclick="setCarAnalyticsRange('today')">Today</button>
+            <button type="button" class="car-filter-pill" data-range="yesterday"
+              onclick="setCarAnalyticsRange('yesterday')">Yesterday</button>
+            <button type="button" class="car-filter-pill" data-range="this_week"
+              onclick="setCarAnalyticsRange('this_week')">This Week</button>
+            <button type="button" class="car-filter-pill active" data-range="this_month"
+              onclick="setCarAnalyticsRange('this_month')">This Month</button>
+            <button type="button" class="car-filter-pill" data-range="last_month"
+              onclick="setCarAnalyticsRange('last_month')">Last Month</button>
+            <button type="button" class="car-filter-pill" data-range="this_year"
+              onclick="setCarAnalyticsRange('this_year')">This Year</button>
+            <button type="button" class="car-filter-pill" data-range="all_time"
+              onclick="setCarAnalyticsRange('all_time')">All Time</button>
+          </div>
+        </div>
+
+        <!-- Comprehensive Profit & Loss Master Card -->
+        <div class="car-pnl-master-card" id="carPnlCard">
+          <div class="pnl-header">
+            <div class="pnl-title-wrap">
+              <i class="fa-solid fa-file-invoice-dollar text-emerald"></i>
+              <div>
+                <h4>Profit &amp; Loss Statement</h4>
+                <p id="carPnlPeriodLabel">Showing This Month</p>
+              </div>
+            </div>
+            <div class="pnl-net-badge" id="carPnlNetBadge">
+              <span class="net-caption">Net Profit</span>
+              <strong id="carPnlNetValue">Rs. 0</strong>
+            </div>
+          </div>
+
+          <div class="pnl-breakdown-grid">
+            <!-- Revenue Column -->
+            <div class="pnl-col pnl-revenue-col">
+              <h5><i class="fa-solid fa-arrow-down-left text-emerald"></i> Earnings (Income)</h5>
+              <div class="pnl-row">
+                <span>Gross Fares:</span>
+                <strong id="pnlGross">Rs. 0</strong>
+              </div>
+              <div class="pnl-row">
+                <span>Tips Received:</span>
+                <strong id="pnlTips" class="text-emerald">+ Rs. 0</strong>
+              </div>
+              <div class="pnl-row">
+                <span>Platform Commission:</span>
+                <strong id="pnlCommission" class="text-rose">&minus; Rs. 0</strong>
+              </div>
+              <div class="pnl-subtotal-row">
+                <span>Total Net Earnings:</span>
+                <strong id="pnlNetEarnings">Rs. 0</strong>
+              </div>
+            </div>
+
+            <!-- Expenses Column -->
+            <div class="pnl-col pnl-expense-col">
+              <h5><i class="fa-solid fa-arrow-up-right text-rose"></i> Recorded Expenses (Outflow)</h5>
+              <div class="pnl-row">
+                <span>Petrol / Fuel Cost:</span>
+                <strong id="pnlFuelCost">Rs. 0</strong>
+              </div>
+              <div class="pnl-row">
+                <span>Maintenance &amp; Service:</span>
+                <strong id="pnlMaintCost">Rs. 0</strong>
+              </div>
+              <div class="pnl-row">
+                <span>Other Car Expenses:</span>
+                <strong id="pnlOtherExpenses">Rs. 0</strong>
+              </div>
+              <div class="pnl-subtotal-row">
+                <span>Total Car Outflow:</span>
+                <strong id="pnlTotalExpenses">Rs. 0</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Unit Metrics Bar (Per km metrics) -->
+          <div class="pnl-unit-metrics-bar">
+            <div class="unit-metric">
+              <span class="unit-label">Distance Travelled:</span>
+              <strong id="pnlDistance">0 km</strong>
+            </div>
+            <div class="unit-metric">
+              <span class="unit-label">Earnings / km:</span>
+              <strong id="pnlEarnPerKm">Rs. -- /km</strong>
+            </div>
+            <div class="unit-metric">
+              <span class="unit-label">Running Cost / km:</span>
+              <strong id="pnlCostPerKm">Rs. -- /km</strong>
+            </div>
+            <div class="unit-metric highlight-metric">
+              <span class="unit-label">Net Profit / km:</span>
+              <strong id="pnlProfitPerKm">Rs. -- /km</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Platform Comparison & Category Breakdown Cards -->
+        <div class="analytics-charts-grid">
+          <!-- Platform Revenue Breakdown Card -->
+          <div class="car-card chart-card">
+            <div class="car-card-header">
+              <div class="card-title-wrap">
+                <i class="fa-solid fa-chart-pie text-cyan"></i>
+                <h4>Platform Earnings Breakdown</h4>
+              </div>
+              <span class="card-header-badge" id="chartTotalRidesBadge">0 Total Rides</span>
+            </div>
+            <div class="platform-bars-list" id="platformBarsList">
+              <!-- Dynamically populated progress bars for inDrive, Yango, Bykea, Private -->
+            </div>
+          </div>
+
+          <!-- Expense Category Breakdown Card -->
+          <div class="car-card chart-card">
+            <div class="car-card-header">
+              <div class="card-title-wrap">
+                <i class="fa-solid fa-chart-simple text-purple"></i>
+                <h4>Expense Categories Breakdown</h4>
+              </div>
+              <span class="card-header-badge">All Outflows</span>
+            </div>
+            <div class="expense-bars-list" id="expenseBarsList">
+              <!-- Dynamically populated bars for Fuel, Oil, Tyres, Wash, etc. -->
+            </div>
+          </div>
+        </div>
+
+        <div style="height: 30px;"></div>
+      </div> <!-- /viewCarAnalytics -->
+
+      <!-- ====================================================================
+           CAR TAB 7: CAR SETTINGS & VEHICLES
+           ==================================================================== -->
+      <div id="viewCarSettings" class="app-tab-pane" data-cartab="settings">
+
+        <div class="car-pane-header">
+          <div>
+            <h3>Car Tracker Settings &amp; Vehicles</h3>
+            <p>Manage fleet profiles, switch tracking modes &amp; preferences</p>
+          </div>
+          <button type="button" class="btn-pane-action" onclick="switchCarNavTab('carDashboard')">
+            <i class="fa-solid fa-arrow-left"></i> Dashboard
+          </button>
+        </div>
+
+        <div class="settings-grid">
+          <!-- Active Tracking Mode Card -->
+          <div class="settings-card highlight-card">
+            <div class="settings-card-head">
+              <i class="fa-solid fa-arrows-split-up-and-left text-cyan"></i>
+              <h4>Active Tracking Mode</h4>
+            </div>
+            <p class="settings-desc">Switch seamlessly between Normal Expenses and Car Expense Tracking without mixing
+              or deleting your records.</p>
+            <div class="mode-switcher-pill-group">
+              <button type="button" class="mode-pill-btn" onclick="switchActiveAppMode('normal')">
+                <i class="fa-solid fa-wallet"></i>
+                <span>Normal Expenses</span>
+              </button>
+              <button type="button" class="mode-pill-btn active" onclick="switchActiveAppMode('car')">
+                <i class="fa-solid fa-car"></i>
+                <span>Car Tracking</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Vehicle Profiles Card -->
+          <div class="settings-card">
+            <div class="settings-card-head">
+              <i class="fa-solid fa-car-side text-emerald"></i>
+              <h4>Vehicle Profiles</h4>
+            </div>
+            <p class="settings-desc">Add, edit, or configure your tracked vehicles</p>
+            <div class="settings-vehicles-list" id="settingsVehiclesList">
+              <!-- Populated dynamically -->
+            </div>
+            <button type="button" class="btn-settings-action" onclick="openVehicleModal('add')">
+              <i class="fa-solid fa-plus"></i>
+              <span>Add Another Vehicle</span>
+            </button>
+          </div>
+
+          <!-- Export All Car Data -->
+          <div class="settings-card">
+            <div class="settings-card-head">
+              <i class="fa-solid fa-file-csv text-gold"></i>
+              <h4>Export Car Records</h4>
+            </div>
+            <p class="settings-desc">Download complete fuel refills, ride earnings, and vehicle expense records</p>
+            <button type="button" class="btn-settings-action" onclick="exportCarAnalyticsCSV()">
+              <i class="fa-solid fa-download"></i>
+              <span>Download CSV Report</span>
+            </button>
+          </div>
+
+          <!-- Session Logout Button -->
+          <div class="settings-card settings-logout-card">
+            <button type="button" class="btn-logout-full" onclick="handleLogout()">
+              <i class="fa-solid fa-arrow-right-from-bracket"></i>
+              <span>Sign Out of SmartFlow</span>
+            </button>
+            <div class="app-version-badge">SmartFlow Auto Suite v7.2 &bull; Cloud Sync</div>
+          </div>
+        </div>
+
+        <div style="height: 30px;"></div>
+      </div> <!-- /viewCarSettings -->
+
+    </div> <!-- /carTabViewport -->
+
+    <!-- ====================================================================
+         FIXED NATIVE APP BOTTOM NAVIGATION BAR FOR CAR MODE
+         ==================================================================== -->
+    <nav class="bottom-nav-bar car-bottom-nav-bar" id="carBottomNavBar" aria-label="Car Navigation">
+      <button type="button" class="nav-item active" id="carNavItemDashboard" onclick="switchCarNavTab('carDashboard')">
+        <div class="nav-icon-wrap"><i class="fa-solid fa-house"></i></div>
+        <span class="nav-label">Home</span>
+      </button>
+
+      <button type="button" class="nav-item" id="carNavItemFuel" onclick="switchCarNavTab('carFuel')">
+        <div class="nav-icon-wrap"><i class="fa-solid fa-gas-pump"></i></div>
+        <span class="nav-label">Fuel</span>
+      </button>
+
+      <button type="button" class="nav-item" id="carNavItemEarnings" onclick="switchCarNavTab('carEarnings')">
+        <div class="nav-icon-wrap"><i class="fa-solid fa-money-bill-wave"></i></div>
+        <span class="nav-label">Earnings</span>
+      </button>
+
+      <button type="button" class="nav-item" id="carNavItemExpenses" onclick="switchCarNavTab('carExpenses')">
+        <div class="nav-icon-wrap"><i class="fa-solid fa-receipt"></i></div>
+        <span class="nav-label">Expenses</span>
+      </button>
+
+      <button type="button" class="nav-item" id="carNavItemAnalytics" onclick="switchCarNavTab('carAnalytics')">
+        <div class="nav-icon-wrap"><i class="fa-solid fa-chart-pie"></i></div>
+        <span class="nav-label">Reports</span>
+      </button>
+    </nav>
+
+  </div> <!-- /carAppSection -->
+
+
+  <!-- ==========================================================================
+       CAR MODAL 1: VEHICLE MANAGEMENT MODAL (Add / Edit Vehicle)
+       ========================================================================== -->
+  <div id="vehicleModal" class="modal-backdrop car-modal-overlay" style="display: none;"
+    onclick="if(event.target === this) closeVehicleModal()">
+    <div class="modal-card car-modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <div class="modal-icon-badge icon-cyan"><i class="fa-solid fa-car"></i></div>
+          <div>
+            <h3 id="vehicleModalTitle">Vehicle Setup</h3>
+            <p class="modal-subtitle">Configure vehicle specifications for fuel &amp; mileage tracking</p>
+          </div>
+        </div>
+        <button class="btn-close-modal" onclick="closeVehicleModal()" title="Close">&times;</button>
+      </div>
+
+      <form id="vehicleForm" onsubmit="event.preventDefault(); saveVehicleProfile();" class="car-modal-form">
+        <input type="hidden" id="vehicleEditId" value="">
+
+        <div class="form-grid-2">
+          <!-- Car Name / Nickname -->
+          <div class="form-group">
+            <label for="vehName"><i class="fa-solid fa-car-side"></i> Vehicle Name / Nickname</label>
+            <div class="input-wrapper">
+              <input type="text" id="vehName" placeholder="e.g. My Corolla, Daily Ride" required>
+            </div>
+          </div>
+          <!-- Manufacturer -->
+          <div class="form-group">
+            <label for="vehMake"><i class="fa-solid fa-industry"></i> Manufacturer / Make</label>
+            <div class="input-wrapper">
+              <select id="vehMake" required>
+                <option value="Toyota">Toyota</option>
+                <option value="Honda">Honda</option>
+                <option value="Suzuki">Suzuki</option>
+                <option value="Hyundai">Hyundai</option>
+                <option value="KIA">KIA</option>
+                <option value="Changan">Changan</option>
+                <option value="Daihatsu">Daihatsu</option>
+                <option value="Nissan">Nissan</option>
+                <option value="MG">MG</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <!-- Model -->
+          <div class="form-group">
+            <label for="vehModel"><i class="fa-solid fa-tag"></i> Model</label>
+            <div class="input-wrapper">
+              <input type="text" id="vehModel" placeholder="e.g. Corolla, Civic, Alto" required>
+            </div>
+          </div>
+          <!-- Year -->
+          <div class="form-group">
+            <label for="vehYear"><i class="fa-regular fa-calendar"></i> Model Year</label>
+            <div class="input-wrapper">
+              <input type="number" id="vehYear" min="1980" max="2035" placeholder="e.g. 2021" required>
+            </div>
+          </div>
+          <!-- Registration Number -->
+          <div class="form-group">
+            <label for="vehReg"><i class="fa-solid fa-id-card"></i> Reg. Number (Optional)</label>
+            <div class="input-wrapper">
+              <input type="text" id="vehReg" placeholder="e.g. LEA-1234, ICT-789">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <!-- Fuel Type -->
+          <div class="form-group">
+            <label for="vehFuelType"><i class="fa-solid fa-gas-pump"></i> Fuel Type</label>
+            <div class="input-wrapper">
+              <select id="vehFuelType" required>
+                <option value="Petrol">Petrol</option>
+                <option value="Hybrid">Hybrid</option>
+                <option value="Diesel">Diesel</option>
+                <option value="CNG">CNG</option>
+                <option value="Electric">Electric</option>
+              </select>
+            </div>
+          </div>
+          <!-- Tank Capacity -->
+          <div class="form-group">
+            <label for="vehTankCapacity"><i class="fa-solid fa-fill-drip"></i> Tank Capacity (Litres)</label>
+            <div class="input-wrapper">
+              <input type="number" id="vehTankCapacity" step="0.5" min="5" max="150" placeholder="e.g. 42" required>
+            </div>
+          </div>
+          <!-- Initial Odometer -->
+          <div class="form-group">
+            <label for="vehInitialOdometer"><i class="fa-solid fa-tachometer-alt"></i> Initial Odometer (km)</label>
+            <div class="input-wrapper">
+              <input type="number" id="vehInitialOdometer" step="1" min="0" placeholder="e.g. 45000" required>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-form-actions">
+          <button type="submit" class="btn-car-primary" id="btnSaveVehicle">
+            <i class="fa-solid fa-floppy-disk"></i>
+            <span>Save Vehicle Profile</span>
+          </button>
+          <button type="button" class="btn-car-secondary" onclick="closeVehicleModal()">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- ==========================================================================
+       CAR MODAL 2: CAMERA-BASED ODOMETER OCR SCANNER MODAL
+       ========================================================================== -->
+  <div id="odometerScannerModal" class="modal-backdrop car-modal-overlay" style="display: none;"
+    onclick="if(event.target === this) closeOdometerScanner()">
+    <div class="modal-card car-modal-card ocr-scanner-modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <div class="modal-icon-badge icon-gold"><i class="fa-solid fa-camera"></i></div>
+          <div>
+            <h3>Odometer Camera Scanner</h3>
+            <p class="modal-subtitle">Real OCR mileage detection for mechanical &amp; digital clusters</p>
+          </div>
+        </div>
+        <button class="btn-close-modal" onclick="closeOdometerScanner()" title="Close">&times;</button>
+      </div>
+
+      <!-- Critical Safe Parking Safety Notice -->
+      <div class="ocr-safety-banner">
+        <i class="fa-solid fa-shield-halved text-amber"></i>
+        <span><strong>Safety First:</strong> Please ensure your vehicle is safely parked and engine idling before
+          capturing odometer photographs. Never take photos while driving.</span>
+      </div>
+
+      <div class="ocr-modal-content">
+        <!-- Target input indicator -->
+        <input type="hidden" id="ocrTargetInputId" value="">
+
+        <!-- Camera / Photo Viewport Area -->
+        <div class="ocr-viewport" id="ocrViewport">
+          <div class="ocr-placeholder" id="ocrPlaceholder">
+            <i class="fa-solid fa-tachometer-alt ocr-big-icon"></i>
+            <p>Capture or upload a clear photo of your car's odometer dashboard.</p>
+            <div class="ocr-action-buttons">
+              <!-- Capture via Camera (Universal Android + iOS Safari Support) -->
+              <label for="odometerCameraInput" class="btn-ocr-action btn-ocr-camera">
+                <!-- Capture via Camera (Direct Android Hardware Camera + iOS Safari Fallback) -->
+                <button type="button" class="btn-ocr-action btn-ocr-camera" onclick="triggerOdometerCamera()">
+                  <i class="fa-solid fa-camera"></i>
+                  <span>Take Photo</span>
+              </label>
+              </button>
+              <input type="file" id="odometerCameraInput" class="visually-hidden" accept="image/*" capture="environment"
+                onchange="handleOdometerImageSelected(this)">
+
+              <!-- Choose from Gallery (Universal Android + iOS Safari Support) -->
+              <label for="odometerGalleryInput" class="btn-ocr-action btn-ocr-gallery">
+                <!-- Choose from Gallery (Direct Gallery Picker) -->
+                <button type="button" class="btn-ocr-action btn-ocr-gallery" onclick="triggerOdometerGallery()">
+                  <i class="fa-regular fa-image"></i>
+                  <span>Choose Photo</span>
+              </label>
+              </button>
+              <input type="file" id="odometerGalleryInput" class="visually-hidden" accept="image/*"
+                onchange="handleOdometerImageSelected(this)">
+            </div>
+          </div>
+
+          <!-- Image Preview Area -->
+          <div class="ocr-preview-container" id="ocrPreviewContainer" style="display: none;">
+            <img id="ocrPreviewImg" alt="Odometer Capture" class="ocr-preview-image">
+            <div class="ocr-scan-line" id="ocrScanLine"></div>
+          </div>
+        </div>
+
+        <!-- Scanning Status Bar -->
+        <div class="ocr-status-bar" id="ocrStatusBar" style="display: none;">
+          <div class="ocr-spinner"><i class="fa-solid fa-circle-notch fa-spin"></i></div>
+          <span id="ocrStatusText">Processing image with OCR...</span>
+        </div>
+
+        <!-- OCR Confirmation Box (Shown when reading detected) -->
+        <div class="ocr-confirmation-box" id="ocrConfirmationBox" style="display: none;">
+          <div class="ocr-confirm-header">
+            <i class="fa-solid fa-circle-check text-emerald"></i>
+            <strong>Detected Odometer Reading</strong>
+          </div>
+          <p class="ocr-confirm-desc">Verify and adjust the reading below before saving to your form:</p>
+
+          <div class="ocr-result-input-wrap">
+            <input type="number" id="ocrConfirmedValue" class="ocr-result-input" placeholder="e.g. 52400">
+            <span class="ocr-unit-tag">KM</span>
+          </div>
+
+          <!-- Warning if lower than previous reading -->
+          <div class="ocr-warning-pill" id="ocrWarningLowerReading" style="display: none;">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <span id="ocrWarningLowerText">Reading is lower than previous recorded mileage. Please verify.</span>
+          </div>
+
+          <div class="ocr-confirm-actions">
+            <button type="button" class="btn-car-primary" onclick="applyOdometerOCRResult()">
+              <i class="fa-solid fa-check"></i>
+              <span>Confirm &amp; Use Reading</span>
+            </button>
+            <button type="button" class="btn-car-secondary" onclick="retryOdometerScan()">
+              <i class="fa-solid fa-rotate-right"></i>
+              <span>Retake Photo</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Manual Fallback Entry Note -->
+        <div class="ocr-manual-fallback-hint">
+          <i class="fa-solid fa-pen-to-square"></i>
+          <span>Camera not working or blurry cluster? You can always type the odometer reading directly into the form
+            field.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==========================================================================
+       CAR MODAL 3: QUICK ACTION MENU MODAL
+       ========================================================================== -->
+  <div id="carQuickAddModal" class="modal-backdrop car-modal-overlay" style="display: none;"
+    onclick="if(event.target === this) closeCarQuickAddModal()">
+    <div class="modal-card car-modal-card quick-action-sheet">
+      <div class="modal-header">
+        <div class="modal-title">
+          <div class="modal-icon-badge icon-emerald"><i class="fa-solid fa-bolt"></i></div>
+          <div>
+            <h3>Quick Actions</h3>
+            <p class="modal-subtitle">Fast entry for your vehicle workflow</p>
+          </div>
+        </div>
+        <button class="btn-close-modal" onclick="closeCarQuickAddModal()" title="Close">&times;</button>
+      </div>
+
+      <div class="quick-sheet-grid">
+        <button type="button" class="quick-sheet-item" onclick="closeCarQuickAddModal(); switchCarNavTab('carFuel');">
+          <div class="sheet-icon bg-gold"><i class="fa-solid fa-gas-pump"></i></div>
+          <strong>Log Fuel Refill</strong>
+          <span>3-way auto calculation</span>
+        </button>
+        <button type="button" class="quick-sheet-item" onclick="closeCarQuickAddModal(); openOdometerScanner();">
+          <div class="sheet-icon bg-cyan"><i class="fa-solid fa-camera"></i></div>
+          <strong>Scan Meter OCR</strong>
+          <span>Instant mileage detect</span>
+        </button>
+        <button type="button" class="quick-sheet-item"
+          onclick="closeCarQuickAddModal(); switchCarNavTab('carEarnings');">
+          <div class="sheet-icon bg-emerald"><i class="fa-solid fa-money-bill-trend-up"></i></div>
+          <strong>Record Ride Earnings</strong>
+          <span>inDrive, Yango, Bykea</span>
+        </button>
+        <button type="button" class="quick-sheet-item"
+          onclick="closeCarQuickAddModal(); switchCarNavTab('carExpenses');">
+          <div class="sheet-icon bg-purple"><i class="fa-solid fa-receipt"></i></div>
+          <strong>Record Car Expense</strong>
+          <span>Parts, wash, tax &amp; repairs</span>
+        </button>
+        <button type="button" class="quick-sheet-item"
+          onclick="closeCarQuickAddModal(); switchCarNavTab('carMaintenance');">
+          <div class="sheet-icon bg-blue"><i class="fa-solid fa-wrench"></i></div>
+          <strong>Maintenance Service</strong>
+          <span>Oil change &amp; reminders</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
 
   <!-- ==========================================================================
        MASTER ADMIN DASHBOARD MODAL (Exclusively for hyjano040@gmail.com)
@@ -1578,7 +3162,7 @@
     </div>
   </div>
 
-  <script src="script.js?v=7.3"></script>
+  <script src="script.js?v=7.4"></script>
 
   <!-- Lightweight 3D Tilt Physics & Executive Biometric Reveal Animation -->
   <script>

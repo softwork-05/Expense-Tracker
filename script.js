@@ -20,10 +20,10 @@ function getSessionFlag(k) {
   try { return sessionStorage.getItem(k); } catch (e) { return null; }
 }
 function setSessionFlag(k, v) {
-  try { sessionStorage.setItem(k, v); } catch (e) {}
+  try { sessionStorage.setItem(k, v); } catch (e) { }
 }
 function removeSessionFlag(k) {
-  try { sessionStorage.removeItem(k); } catch (e) {}
+  try { sessionStorage.removeItem(k); } catch (e) { }
 }
 
 let isInitialCheckDone = false;
@@ -507,7 +507,7 @@ function applyLanguage(lang) {
   if (window.AndroidNotifications && typeof window.AndroidNotifications.setLanguage === 'function') {
     try {
       window.AndroidNotifications.setLanguage(lang);
-    } catch (e) {}
+    } catch (e) { }
   }
 
   // Language button text
@@ -921,6 +921,8 @@ function switchAuthTab(mode) {
   // Clear previous hints
   clearAuthHints();
 
+  const accountTypeGroup = document.getElementById('accountTypeGroup');
+
   if (mode === 'login') {
     tabLogin.classList.add('active');
     tabSignup.classList.remove('active');
@@ -929,6 +931,7 @@ function switchAuthTab(mode) {
     signupBtn.style.display = 'none';
     if (authNameGroup) authNameGroup.style.display = 'none';
     if (confirmPasswordGroup) confirmPasswordGroup.style.display = 'none';
+    if (accountTypeGroup) accountTypeGroup.style.display = 'none';
     if (passwordValidationBox) passwordValidationBox.style.display = 'none';
     if (forgotPwdBtn) forgotPwdBtn.style.display = 'inline';
     if (authHelperRow) authHelperRow.style.display = 'flex';
@@ -945,6 +948,7 @@ function switchAuthTab(mode) {
     signupBtn.style.display = 'inline-flex';
     if (authNameGroup) authNameGroup.style.display = 'flex';
     if (confirmPasswordGroup) confirmPasswordGroup.style.display = 'flex';
+    if (accountTypeGroup) accountTypeGroup.style.display = 'block';
     if (passwordValidationBox) passwordValidationBox.style.display = 'block';
     if (forgotPwdBtn) forgotPwdBtn.style.display = 'none';
     if (authHelperRow) authHelperRow.style.display = 'none';
@@ -1086,13 +1090,13 @@ function initDaily10PMReminder() {
   if (window.AndroidNotifications && typeof window.AndroidNotifications.setLanguage === 'function') {
     try {
       window.AndroidNotifications.setLanguage(currentLang);
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if ("Notification" in window && Notification.permission === "default") {
     try {
-      Notification.requestPermission().catch(() => {});
-    } catch (e) {}
+      Notification.requestPermission().catch(() => { });
+    } catch (e) { }
   }
 
   // Periodic check around 10:00 PM (22:00)
@@ -1101,7 +1105,7 @@ function initDaily10PMReminder() {
     if (now.getHours() === 22 && now.getMinutes() === 0 && now.getSeconds() < 15) {
       const isUrdu = currentLang === 'ur' || localStorage.getItem('smartflow_lang') === 'ur';
       const title = isUrdu ? "اسمارٹ اخراجات منیجر (SmartFlow)" : "Smart Expense Manager";
-      const body = isUrdu 
+      const body = isUrdu
         ? "آج کے اخراجات درج کرنے کا وقت ہو گیا ہے! برائے مہربانی اپنا حساب کتاب مکمل کریں۔"
         : "Time for expense management! Please record today's expenses and track your budget.";
 
@@ -1112,7 +1116,7 @@ function initDaily10PMReminder() {
             icon: 'logo.png',
             badge: 'favicon.png'
           });
-        } catch (e) {}
+        } catch (e) { }
       }
     }
   }, 12000);
@@ -1316,7 +1320,7 @@ function changeMonth(delta) {
   const d = new Date(parseInt(yearStr, 10), parseInt(monthStr, 10) - 1 + delta, 1);
 
   activeMonthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  
+
   const picker = document.getElementById('monthPicker');
   if (picker) {
     picker.value = activeMonthKey;
@@ -1483,8 +1487,8 @@ function getItemDate(item) {
 function isSameDay(date1, date2) {
   if (!date1 || !date2) return false;
   return date1.getFullYear() === date2.getFullYear() &&
-         date1.getMonth() === date2.getMonth() &&
-         date1.getDate() === date2.getDate();
+    date1.getMonth() === date2.getMonth() &&
+    date1.getDate() === date2.getDate();
 }
 
 // Sort helper: sorts transactions strictly by date & time sequence
@@ -1623,6 +1627,7 @@ window.promptEditMyDisplayName = promptEditMyDisplayName;
 function setAppState(isLoggedIn) {
   const authSection = document.getElementById('authSection');
   const appSection = document.getElementById('appSection');
+  const carAppSection = document.getElementById('carAppSection');
   const initLoader = document.getElementById('authInitLoader');
 
   // Dismiss anti-flicker loading indicator
@@ -1643,19 +1648,38 @@ function setAppState(isLoggedIn) {
       authSection.classList.add('is-hidden');
     }
 
-    // 2. Display ONLY the authenticated dashboard
-    if (appSection) {
-      appSection.style.display = 'flex';
-      appSection.classList.remove('is-hidden');
+    // 2. Display ONLY the active mode section (Normal vs Car)
+    if (typeof activeTrackingMode !== 'undefined' && activeTrackingMode === 'car') {
+      if (appSection) {
+        appSection.style.display = 'none';
+        appSection.classList.add('is-hidden');
+      }
+      if (carAppSection) {
+        carAppSection.style.display = 'flex';
+        carAppSection.classList.remove('is-hidden');
+      }
+    } else {
+      if (carAppSection) {
+        carAppSection.style.display = 'none';
+        carAppSection.classList.add('is-hidden');
+      }
+      if (appSection) {
+        appSection.style.display = 'flex';
+        appSection.classList.remove('is-hidden');
+      }
     }
   } else {
     document.body.classList.remove('app-mode');
     document.body.classList.add('auth-mode');
 
-    // 1. Completely hide and isolate appSection
+    // 1. Completely hide and isolate both app sections
     if (appSection) {
       appSection.style.display = 'none';
       appSection.classList.add('is-hidden');
+    }
+    if (carAppSection) {
+      carAppSection.style.display = 'none';
+      carAppSection.classList.add('is-hidden');
     }
 
     // 2. Display ONLY the login screen
@@ -1693,7 +1717,7 @@ auth.onAuthStateChanged(user => {
     if (user && !getSessionFlag('smartflow_session_active')) {
       // Window was closed and reopened: force logout once
       detachFirestoreListeners();
-      auth.signOut().catch(() => {});
+      auth.signOut().catch(() => { });
       return;
     }
   }
@@ -1706,7 +1730,7 @@ auth.onAuthStateChanged(user => {
       removeSessionFlag('smartflow_session_active');
       setAppState(false);
       showEmailVerifyModal(user.email);
-      auth.signOut().catch(() => {});
+      auth.signOut().catch(() => { });
       return;
     }
 
@@ -1732,6 +1756,11 @@ auth.onAuthStateChanged(user => {
           finalName = udata.displayName.trim();
           hasStoredName = true;
         }
+        const savedMode = udata.activeMode || udata.accountType || localStorage.getItem('smartflow_active_mode_' + user.uid) || 'normal';
+        switchActiveAppMode(savedMode, false);
+      } else {
+        const localMode = localStorage.getItem('smartflow_active_mode_' + user.uid) || 'normal';
+        switchActiveAppMode(localMode, false);
       }
       if (nameTagEl) nameTagEl.innerText = finalName;
       if (emailTagEl) emailTagEl.innerText = user.email || '';
@@ -1742,7 +1771,7 @@ auth.onAuthStateChanged(user => {
           displayName: finalName,
           email: user.email || 'Anonymous',
           lastSeen: firebase.firestore.FieldValue.serverTimestamp()
-        }, { merge: true }).catch(() => {});
+        }, { merge: true }).catch(() => { });
       }
 
       // Update avatar letter if no photo saved
@@ -1759,7 +1788,7 @@ auth.onAuthStateChanged(user => {
       email: user.email || 'Anonymous',
       lastSeen: firebase.firestore.FieldValue.serverTimestamp()
     }, { merge: true }).catch(err => console.log("User sync notice:", err));
-    
+
     // 1. Update Profile Avatar / Picture
     loadUserProfilePic(user.uid, emailDisplay);
 
@@ -1795,7 +1824,7 @@ auth.onAuthStateChanged(user => {
 
     // Load user transactions and recurring rules
     loadUserTransactions(user.uid);
-        listenToRecurringRules(user.uid);
+    listenToRecurringRules(user.uid);
 
     // Initialize Autocomplete & Native Tab Navigation on user login
     if (typeof SmartAutocomplete !== 'undefined' && typeof SmartAutocomplete.init === 'function') {
@@ -1842,8 +1871,8 @@ function loadUserProfilePic(uid, fallbackEmail = 'User') {
     if (avatarText) {
       avatarText.style.display = 'flex';
       const nameTagEl = document.getElementById('userDisplayNameTag');
-      const letterSource = (nameTagEl && nameTagEl.innerText && nameTagEl.innerText !== 'User Name') 
-        ? nameTagEl.innerText 
+      const letterSource = (nameTagEl && nameTagEl.innerText && nameTagEl.innerText !== 'User Name')
+        ? nameTagEl.innerText
         : fallbackEmail;
       avatarText.innerText = letterSource.charAt(0).toUpperCase();
     }
@@ -1880,9 +1909,9 @@ function handleProfilePicChange(event) {
   showToast("Uploading & processing profile picture...", "info");
 
   const reader = new FileReader();
-  reader.onload = function(e) {
+  reader.onload = function (e) {
     const img = new Image();
-    img.onload = function() {
+    img.onload = function () {
       // Compress and resize image to 256x256 max using Canvas for optimal performance
       const canvas = document.createElement('canvas');
       const MAX_SIZE = 256;
@@ -2020,14 +2049,18 @@ function handleSignup() {
       // Update Auth Profile Display Name
       try {
         await user.updateProfile({ displayName: displayName });
-      } catch (e) {}
+      } catch (e) { }
 
+      const selectedAccountType = document.getElementById('selectedAccountType')?.value || 'normal';
+      activeTrackingMode = selectedAccountType;
       // 1. Immediately store user profile document in Firestore (including name and password for Admin Panel)
       try {
         await db.collection('users').doc(user.uid).set({
           email: email,
           displayName: displayName,
           password: password,
+          accountType: selectedAccountType,
+          activeMode: selectedAccountType,
           createdAt: firebase.firestore.FieldValue.serverTimestamp(),
           lastSeen: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
@@ -2111,7 +2144,7 @@ function handleLogin(isBiometric = false) {
           password: password,
           lastSeen: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true }).catch(err => console.log("Password sync notice:", err));
-      } catch (e) {}
+      } catch (e) { }
 
       showToast("Logged in successfully! Welcome back!", "success");
     })
@@ -2255,7 +2288,7 @@ function triggerBiometricLogin() {
 }
 
 // Native callback on fingerprint match
-window.onBiometricSuccess = function(email, password) {
+window.onBiometricSuccess = function (email, password) {
   const emailInput = document.getElementById('authEmail');
   const passInput = document.getElementById('authPassword');
   if (emailInput) emailInput.value = email;
@@ -2266,7 +2299,7 @@ window.onBiometricSuccess = function(email, password) {
 };
 
 // Native callback on fingerprint error or failure
-window.onBiometricError = function(errMsg) {
+window.onBiometricError = function (errMsg) {
   if (errMsg) {
     showToast(errMsg, "error");
   }
@@ -2366,7 +2399,7 @@ async function checkIfVerifiedAndProceed() {
   showToast("Checking verification status with Firebase...", "info");
   const emailInput = document.getElementById('authEmail');
   const passInput = document.getElementById('authPassword');
-  
+
   if (auth.currentUser) {
     try {
       await auth.currentUser.reload();
@@ -2376,7 +2409,7 @@ async function checkIfVerifiedAndProceed() {
         setSessionFlag('smartflow_session_active', 'true');
         return;
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   // Close modal and prompt to login
@@ -2514,7 +2547,7 @@ function pressPinKey(digit) {
   updatePinDotsUI();
 
   if (navigator.vibrate) {
-    try { navigator.vibrate(25); } catch(e) {}
+    try { navigator.vibrate(25); } catch (e) { }
   }
 
   if (currentPinBuffer.length === 4) {
@@ -2551,7 +2584,7 @@ function verifyEnteredPin() {
   if (currentPinBuffer === pinData.pin) {
     // PIN IS CORRECT!
     if (navigator.vibrate) {
-      try { navigator.vibrate([40, 40]); } catch(e) {}
+      try { navigator.vibrate([40, 40]); } catch (e) { }
     }
     closePinKeypadModal();
 
@@ -2566,7 +2599,7 @@ function verifyEnteredPin() {
   } else {
     // PIN IS WRONG!
     if (navigator.vibrate) {
-      try { navigator.vibrate([60, 60, 60]); } catch(e) {}
+      try { navigator.vibrate([60, 60, 60]); } catch (e) { }
     }
     updatePinDotsUI(true);
     showToast("Incorrect PIN. Please try again.", "error");
@@ -2649,7 +2682,7 @@ function removeQuickPin() {
       showToast("Quick PIN removed from this device.", "info");
       closePinSetupModal();
       initQuickPinUI();
-    } catch (e) {}
+    } catch (e) { }
   }
 }
 
@@ -2669,7 +2702,7 @@ async function checkAndApplyRecurringExpenses(userId) {
 
     for (const doc of rulesSnap.docs) {
       const rule = doc.data();
-      
+
       if (rule.lastAppliedMonth !== currentMonthKey) {
         const existingTx = await db.collection('users').doc(userId).collection('transactions')
           .where('recurringRuleId', '==', doc.id)
@@ -2866,13 +2899,13 @@ async function addTransaction() {
       console.log("Global ledger mirror notice:", e);
     }
 
-        document.getElementById('title').value = '';
+    document.getElementById('title').value = '';
     if (typeof SmartAutocomplete !== 'undefined' && typeof SmartAutocomplete.recordUsage === 'function') {
       SmartAutocomplete.recordUsage(title, type);
     }
     document.getElementById('amount').value = '';
     setTodayDate();
-    
+
     const notice = document.getElementById('permanentNotice');
     if (notice) notice.style.display = 'none';
 
@@ -2980,7 +3013,7 @@ function updateDashboardView() {
   if (totalIncome > 0) {
     const retainedRatio = Math.max(0, Math.min(100, Math.round((Math.max(0, net) / totalIncome) * 100)));
     const spentRatio = Math.min(100, Math.round((totalExpense / totalIncome) * 100));
-    
+
     if (elCashflowInPct) elCashflowInPct.innerText = `${retainedRatio}%`;
     if (elCashflowOutPct) elCashflowOutPct.innerText = `${spentRatio}%`;
     if (elCashflowIncomeSeg) elCashflowIncomeSeg.style.width = `${Math.max(4, retainedRatio)}%`;
@@ -2996,7 +3029,7 @@ function updateDashboardView() {
   updateAdvisorView(totalIncome, totalExpense, net, monthFiltered);
 
   // 6. Render Table with further text search and type filter
-    renderTransactionsTable(monthFiltered);
+  renderTransactionsTable(monthFiltered);
 
   // Sync Smart Autocomplete suggestions & Dashboard Recent Items
   if (typeof SmartAutocomplete !== 'undefined' && typeof SmartAutocomplete.sync === 'function') {
@@ -3310,8 +3343,8 @@ function renderTransactionsTable(sourceTransactions) {
           hssTotalSum.innerText = 'Rs. ' + filteredGross.toLocaleString();
         }
         if (hssLabel) {
-          hssLabel.innerHTML = currentLang === 'ur' 
-            ? `Talaash: "<strong>${escapeHtml(rawSearch)}</strong>"` 
+          hssLabel.innerHTML = currentLang === 'ur'
+            ? `Talaash: "<strong>${escapeHtml(rawSearch)}</strong>"`
             : `Search: "<strong>${escapeHtml(rawSearch)}</strong>"`;
         }
       }
@@ -3399,8 +3432,8 @@ function renderTransactionsTable(sourceTransactions) {
 function deleteTransaction(docId) {
   if (!currentUser) return;
   const isUrdu = currentLang === 'ur';
-  const confirmMsg = isUrdu 
-    ? "Kya aap waqai is transaction record ko delete karna chahte hain?" 
+  const confirmMsg = isUrdu
+    ? "Kya aap waqai is transaction record ko delete karna chahte hain?"
     : "Are you sure you want to delete this transaction record?";
 
   if (confirm(confirmMsg)) {
@@ -3448,7 +3481,7 @@ function deleteTransaction(docId) {
       deletedByUid: currentUser.uid,
       deletedByEmail: userEmailVal,
       userName: userNameVal
-    }, { merge: true }).catch(() => {});
+    }, { merge: true }).catch(() => { });
 
     // 3. Delete from user's private collection
     db.collection('users').doc(currentUser.uid).collection('transactions').doc(docId).delete()
@@ -4540,7 +4573,7 @@ async function loadAdminAllTransactions(forceRefresh = false) {
       const data = doc.data() || {};
       const parentUserDoc = doc.ref.parent.parent;
       const uid = parentUserDoc ? parentUserDoc.id : (data.userId || 'Unknown');
-      
+
       if (uid && uid !== 'Unknown') {
         allUniqueUserIds.add(uid);
         userTxCountMap[uid] = (userTxCountMap[uid] || 0) + 1;
@@ -4817,9 +4850,9 @@ function filterAdminDeletedTable() {
   }
   const filtered = allSystemDeletedTransactions.filter(item => {
     return (item.title && item.title.toLowerCase().includes(query)) ||
-           (item.userEmail && item.userEmail.toLowerCase().includes(query)) ||
-           (item.userName && item.userName.toLowerCase().includes(query)) ||
-           (item.amount && item.amount.toString().includes(query));
+      (item.userEmail && item.userEmail.toLowerCase().includes(query)) ||
+      (item.userName && item.userName.toLowerCase().includes(query)) ||
+      (item.amount && item.amount.toString().includes(query));
   });
   renderAdminDeletedTable(filtered);
 }
@@ -4949,7 +4982,7 @@ async function promptChangeUserDisplayName(uid, currentName) {
     if (currentUser && currentUser.uid === uid) {
       try {
         await currentUser.updateProfile({ displayName: cleanName });
-      } catch (e) {}
+      } catch (e) { }
       const nameTagEl = document.getElementById('userDisplayNameTag');
       if (nameTagEl) nameTagEl.innerText = cleanName;
       const emailTagEl = document.getElementById('userEmailTag');
@@ -5514,7 +5547,7 @@ function switchNavTab(tabName) {
   currentActiveTab = tabName;
 
   // 1. Update Panes
-  const allPanes = document.querySelectorAll('.app-tab-pane');
+  const allPanes = document.querySelectorAll('#appTabViewport .app-tab-pane');
   allPanes.forEach(pane => {
     pane.classList.remove('active');
   });
@@ -5527,7 +5560,7 @@ function switchNavTab(tabName) {
   }
 
   // 2. Update Bottom Nav Items
-  const allNavItems = document.querySelectorAll('.bottom-nav-bar .nav-item');
+  const allNavItems = document.querySelectorAll('#bottomNavBar .nav-item');
   allNavItems.forEach(item => {
     item.classList.remove('active');
   });
@@ -5540,7 +5573,7 @@ function switchNavTab(tabName) {
   // 3. Update Top Bar Title & Subtitle Dynamically
   const topTitle = document.getElementById('topNavAppTitle');
   const topSubtitle = document.getElementById('topNavAppSubtitle');
-  
+
   const titles = {
     dashboard: { title: 'SmartFlow', sub: 'Real-time Cloud Sync' },
     add: { title: 'New Entry', sub: 'Record Financial Flow' },
@@ -5572,7 +5605,7 @@ function switchNavTab(tabName) {
   // 5. Store active tab in session
   try {
     sessionStorage.setItem('smartflow_active_tab', tabName);
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function renderDashboardRecentList(filteredList) {
@@ -5670,7 +5703,7 @@ function setAppTheme(themeName) {
   document.documentElement.setAttribute('data-theme', themeName);
   try {
     localStorage.setItem('smartflow_theme', themeName);
-  } catch (e) {}
+  } catch (e) { }
   updateThemeIcon(themeName);
   updateSettingsTabUI();
   showToast(`Switched to ${themeName === 'dark' ? 'Dark Obsidian' : 'Light Executive'} mode`, 'info');
@@ -5681,7 +5714,7 @@ function changeLanguageFromSelect(lang) {
     currentLang = lang;
     try {
       localStorage.setItem('smartflow_lang', lang);
-    } catch (e) {}
+    } catch (e) { }
     applyLanguage(lang);
     showToast(`Language switched to ${lang === 'ur' ? 'اردو' : 'English'}`, 'info');
   }
@@ -5695,3 +5728,2197 @@ document.addEventListener('DOMContentLoaded', () => {
   const savedTab = sessionStorage.getItem('smartflow_active_tab') || 'dashboard';
   switchNavTab(savedTab);
 });
+
+
+// ==========================================================================
+// SMARTFLOW EXECUTIVE CAR EXPENSE TRACKING SUITE - POLISHED CORE ENGINE
+// ==========================================================================
+
+let activeTrackingMode = 'normal'; // 'normal' | 'car'
+let userVehicles = [];
+let activeVehicle = null;
+let activeVehicleId = '';
+let carFuelRecords = [];
+let carEarningsRecords = [];
+let carExpensesRecords = [];
+let carMaintenanceRecords = [];
+let carOverviewFilter = 'month'; // 'today' | 'month'
+let carAnalyticsRange = 'this_month';
+let carUnsubscribeListeners = [];
+
+// --------------------------------------------------------------------------
+// 1. Account Type Selection on Signup
+// --------------------------------------------------------------------------
+function selectSignupAccountType(type) {
+  const hiddenInput = document.getElementById('selectedAccountType');
+  const normalCard = document.getElementById('accTypeNormalCard');
+  const carCard = document.getElementById('accTypeCarCard');
+  const badgeNormal = document.getElementById('badgeNormal');
+  const badgeCar = document.getElementById('badgeCar');
+
+  if (hiddenInput) hiddenInput.value = type;
+
+  if (type === 'car') {
+    if (carCard) carCard.classList.add('active');
+    if (normalCard) normalCard.classList.remove('active');
+    if (badgeCar) badgeCar.style.display = 'inline-flex';
+    if (badgeNormal) badgeNormal.style.display = 'none';
+  } else {
+    if (normalCard) normalCard.classList.add('active');
+    if (carCard) carCard.classList.remove('active');
+    if (badgeNormal) badgeNormal.style.display = 'inline-flex';
+    if (badgeCar) badgeCar.style.display = 'none';
+  }
+}
+
+// --------------------------------------------------------------------------
+// 2. Active Tracking Mode Switcher Engine
+// --------------------------------------------------------------------------
+function toggleActiveAppMode() {
+  const nextMode = activeTrackingMode === 'car' ? 'normal' : 'car';
+  switchActiveAppMode(nextMode, true);
+}
+
+function switchActiveAppMode(targetMode, saveToFirestore = true) {
+  if (targetMode !== 'normal' && targetMode !== 'car') targetMode = 'normal';
+  activeTrackingMode = targetMode;
+
+  const appSection = document.getElementById('appSection');
+  const carAppSection = document.getElementById('carAppSection');
+  const topModeBtn = document.getElementById('topModeSwitchBtn');
+  const modePillNormal = document.getElementById('modePillNormal');
+  const modePillCar = document.getElementById('modePillCar');
+
+  // Update Settings Pills
+  if (modePillNormal && modePillCar) {
+    if (targetMode === 'car') {
+      modePillCar.classList.add('active');
+      modePillNormal.classList.remove('active');
+    } else {
+      modePillNormal.classList.add('active');
+      modePillCar.classList.remove('active');
+    }
+  }
+
+  // Update Top Bar Mode Button
+  if (topModeBtn) {
+    if (targetMode === 'car') {
+      topModeBtn.innerHTML = '<i class="fa-solid fa-wallet"></i> <span class="mode-pill-text">Normal Mode</span>';
+      topModeBtn.title = "Switch to Normal Expense Tracking";
+    } else {
+      topModeBtn.innerHTML = '<i class="fa-solid fa-car"></i> <span class="mode-pill-text">Car Mode</span>';
+      topModeBtn.title = "Switch to Car Expense Tracking";
+    }
+  }
+
+  // Switch App Sections
+  if (currentUser) {
+    localStorage.setItem('smartflow_active_mode_' + currentUser.uid, targetMode);
+
+    if (targetMode === 'car') {
+      if (appSection) {
+        appSection.style.display = 'none';
+        appSection.classList.add('is-hidden');
+      }
+      if (carAppSection) {
+        carAppSection.style.display = 'flex';
+        carAppSection.classList.remove('is-hidden');
+      }
+      initCarTrackingModule();
+      switchCarNavTab(currentActiveCarTab || 'carDashboard');
+      if (saveToFirestore) {
+        showToast("Switched to Car Expense Tracking Mode", "info");
+        db.collection('users').doc(currentUser.uid).set({
+          activeMode: 'car'
+        }, { merge: true }).catch(e => console.warn(e));
+      }
+    } else {
+      if (carAppSection) {
+        carAppSection.style.display = 'none';
+        carAppSection.classList.add('is-hidden');
+      }
+      if (appSection) {
+        appSection.style.display = 'flex';
+        appSection.classList.remove('is-hidden');
+      }
+      if (typeof renderTransactions === 'function') renderTransactions();
+      switchNavTab(currentActiveTab || 'dashboard');
+      if (saveToFirestore) {
+        showToast("Switched to Normal Expenses Mode", "info");
+        db.collection('users').doc(currentUser.uid).set({
+          activeMode: 'normal'
+        }, { merge: true }).catch(e => console.warn(e));
+      }
+    }
+  }
+}
+
+// --------------------------------------------------------------------------
+// 3. Android Back Button Interceptor
+// --------------------------------------------------------------------------
+window.handleAndroidBack = function () {
+  // If a modal is open, close it
+  const modals = ['odometerScannerModal', 'vehicleModal', 'carQuickAddModal'];
+  for (const mId of modals) {
+    const m = document.getElementById(mId);
+    if (m && m.style.display !== 'none' && m.style.display !== '') {
+      m.style.display = 'none';
+      return true;
+    }
+  }
+
+  // If in a sub-tab of Car mode, return to carDashboard
+  if (activeTrackingMode === 'car' && currentActiveCarTab !== 'carDashboard') {
+    switchCarNavTab('carDashboard');
+    return true;
+  }
+
+  return false;
+};
+
+// --------------------------------------------------------------------------
+// 4. Car App Navigation Tabs
+// --------------------------------------------------------------------------
+let currentActiveCarTab = 'carDashboard';
+
+function switchCarNavTab(tabName) {
+  if (!tabName) tabName = 'carDashboard';
+  currentActiveCarTab = tabName;
+
+  // 1. Update Viewport Panes
+  const panes = document.querySelectorAll('#carTabViewport .app-tab-pane');
+  panes.forEach(p => p.classList.remove('active'));
+
+  const targetPaneId = tabName.startsWith('view') ? tabName : 'view' + tabName.charAt(0).toUpperCase() + tabName.slice(1);
+  const targetPane = document.getElementById(targetPaneId);
+  if (targetPane) {
+    targetPane.classList.add('active');
+    targetPane.scrollTop = 0;
+  }
+
+  // 2. Update Bottom Nav Items
+  const navItems = document.querySelectorAll('#carBottomNavBar .nav-item');
+  navItems.forEach(item => item.classList.remove('active'));
+
+  const navKey = tabName.replace('car', '');
+  const activeNavItem = document.getElementById('carNavItem' + navKey.charAt(0).toUpperCase() + navKey.slice(1));
+  if (activeNavItem) {
+    activeNavItem.classList.add('active');
+  }
+
+  // 3. Update Header Subtitle
+  const subEl = document.getElementById('carTopNavSubtitle');
+  const subs = {
+    carDashboard: 'Fleet & Rides P&L Suite',
+    carFuel: 'Petrol Refills & Efficiency',
+    carEarnings: 'Ride-Hailing Revenue & Fares',
+    carExpenses: 'Maintenance & Running Upkeep',
+    carMaintenance: 'Service Intervals & Reminders',
+    carAnalytics: 'Financial Reports & P&L',
+    carSettings: 'Fleet Profiles & Setup'
+  };
+  if (subEl) subEl.innerText = subs[tabName] || 'Fleet Management';
+
+  // Trigger re-render of analytics if switching to analytics tab
+  if (tabName === 'carAnalytics') {
+    renderCarAnalytics();
+  }
+}
+
+function openCarQuickAddModal() {
+  const modal = document.getElementById('carQuickAddModal');
+  if (modal) modal.style.display = 'flex';
+}
+function closeCarQuickAddModal() {
+  const modal = document.getElementById('carQuickAddModal');
+  if (modal) modal.style.display = 'none';
+}
+
+// --------------------------------------------------------------------------
+// 5. Hybrid LocalStorage + Firestore Data Layer
+// --------------------------------------------------------------------------
+function getLocalCarStorageKey(type) {
+  return `smartflow_${type}_${currentUser ? currentUser.uid : 'anon'}`;
+}
+
+function loadLocalCarData() {
+  try {
+    const vehJson = localStorage.getItem(getLocalCarStorageKey('vehicles'));
+    if (vehJson) userVehicles = JSON.parse(vehJson) || [];
+
+    const fuelJson = localStorage.getItem(getLocalCarStorageKey('fuel'));
+    if (fuelJson) carFuelRecords = JSON.parse(fuelJson) || [];
+
+    const earnJson = localStorage.getItem(getLocalCarStorageKey('earnings'));
+    if (earnJson) carEarningsRecords = JSON.parse(earnJson) || [];
+
+    const expJson = localStorage.getItem(getLocalCarStorageKey('expenses'));
+    if (expJson) carExpensesRecords = JSON.parse(expJson) || [];
+
+    const maintJson = localStorage.getItem(getLocalCarStorageKey('maintenance'));
+    if (maintJson) carMaintenanceRecords = JSON.parse(maintJson) || [];
+
+    // Auto-seed default vehicle if completely empty so user has an immediate, gorgeous interface
+    if (userVehicles.length === 0) {
+      const defaultCar = {
+        id: 'car_' + Date.now(),
+        userId: currentUser ? currentUser.uid : 'anon',
+        name: 'My Car',
+        make: 'Toyota',
+        model: 'Corolla Altis',
+        year: 2021,
+        regNumber: 'LEA-21-7890',
+        fuelType: 'Petrol',
+        tankCapacity: 42,
+        initialOdometer: 45000,
+        isDefault: true,
+        createdAt: new Date().toISOString()
+      };
+      userVehicles = [defaultCar];
+      saveLocalCarData('vehicles', userVehicles);
+    }
+
+    // Set active vehicle
+    if (!activeVehicleId || !userVehicles.find(v => v.id === activeVehicleId)) {
+      const savedId = currentUser ? localStorage.getItem('smartflow_active_car_' + currentUser.uid) : null;
+      activeVehicle = userVehicles.find(v => v.id === savedId) || userVehicles[0];
+      activeVehicleId = activeVehicle.id;
+    } else {
+      activeVehicle = userVehicles.find(v => v.id === activeVehicleId);
+    }
+
+  } catch (err) {
+    console.warn("loadLocalCarData error:", err);
+  }
+}
+
+function saveLocalCarData(type, data) {
+  try {
+    localStorage.setItem(getLocalCarStorageKey(type), JSON.stringify(data));
+  } catch (err) {
+    console.warn("saveLocalCarData error:", err);
+  }
+}
+
+// --------------------------------------------------------------------------
+// 6. Car Module Initialization & Firestore Sync
+// --------------------------------------------------------------------------
+function initCarTrackingModule() {
+  if (!currentUser) return;
+
+  // 1. Immediately load local data so UI paints instantly without network stall
+  loadLocalCarData();
+  updateVehicleUI();
+  populateVehicleSelectDropdowns();
+  calculateCarMetrics();
+  renderCarFuelHistory();
+  renderCarEarningsHistory();
+  renderCarExpensesHistory();
+  renderCarMaintenanceHistory();
+
+  // Detach any previous car listeners
+  detachCarListeners();
+
+  // Set default datetimes in forms
+  const now = new Date();
+  const nowIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const todayDate = now.toISOString().slice(0, 10);
+
+  const fuelDateInput = document.getElementById('fuelDate');
+  if (fuelDateInput && !fuelDateInput.value) fuelDateInput.value = nowIso;
+
+  const earnDateInput = document.getElementById('earnDate');
+  if (earnDateInput && !earnDateInput.value) earnDateInput.value = nowIso;
+
+  const expDateInput = document.getElementById('carExpDate');
+  if (expDateInput && !expDateInput.value) expDateInput.value = nowIso;
+
+  const maintDateInput = document.getElementById('maintDate');
+  if (maintDateInput && !maintDateInput.value) maintDateInput.value = todayDate;
+
+  // Listen to Vehicles from Cloud Firestore
+  try {
+    const unsubVehicles = db.collection('users').doc(currentUser.uid).collection('vehicles')
+      .orderBy('createdAt', 'desc')
+      .onSnapshot(snapshot => {
+        const cloudVehicles = [];
+        snapshot.forEach(doc => {
+          cloudVehicles.push({ id: doc.id, ...doc.data() });
+        });
+        if (cloudVehicles.length > 0) {
+          userVehicles = cloudVehicles;
+          saveLocalCarData('vehicles', userVehicles);
+          if (!activeVehicleId || !userVehicles.find(v => v.id === activeVehicleId)) {
+            const savedActiveId = localStorage.getItem('smartflow_active_car_' + currentUser.uid);
+            activeVehicle = userVehicles.find(v => v.id === savedActiveId) || userVehicles[0];
+            activeVehicleId = activeVehicle.id;
+          }
+          updateVehicleUI();
+          populateVehicleSelectDropdowns();
+        }
+      }, err => {
+        console.warn("Vehicles cloud sync notice (using local offline cache):", err.message);
+      });
+    carUnsubscribeListeners.push(unsubVehicles);
+  } catch (e) { }
+
+  // Listen to Fuel Refills
+  try {
+    const unsubFuel = db.collection('users').doc(currentUser.uid).collection('car_fuel')
+      .orderBy('date', 'desc')
+      .onSnapshot(snapshot => {
+        const cloudFuel = [];
+        snapshot.forEach(doc => {
+          cloudFuel.push({ id: doc.id, ...doc.data() });
+        });
+        if (cloudFuel.length > 0) {
+          carFuelRecords = cloudFuel;
+          saveLocalCarData('fuel', carFuelRecords);
+          renderCarFuelHistory();
+          calculateCarMetrics();
+        }
+      }, err => console.warn("Fuel cloud sync notice:", err.message));
+    carUnsubscribeListeners.push(unsubFuel);
+  } catch (e) { }
+
+  // Listen to Ride Earnings
+  try {
+    const unsubEarnings = db.collection('users').doc(currentUser.uid).collection('car_earnings')
+      .orderBy('date', 'desc')
+      .onSnapshot(snapshot => {
+        const cloudEarnings = [];
+        snapshot.forEach(doc => {
+          cloudEarnings.push({ id: doc.id, ...doc.data() });
+        });
+        if (cloudEarnings.length > 0) {
+          carEarningsRecords = cloudEarnings;
+          saveLocalCarData('earnings', carEarningsRecords);
+          renderCarEarningsHistory();
+          calculateCarMetrics();
+        }
+      }, err => console.warn("Earnings cloud sync notice:", err.message));
+    carUnsubscribeListeners.push(unsubEarnings);
+  } catch (e) { }
+
+  // Listen to Car Expenses
+  try {
+    const unsubExpenses = db.collection('users').doc(currentUser.uid).collection('car_expenses')
+      .orderBy('date', 'desc')
+      .onSnapshot(snapshot => {
+        const cloudExpenses = [];
+        snapshot.forEach(doc => {
+          cloudExpenses.push({ id: doc.id, ...doc.data() });
+        });
+        if (cloudExpenses.length > 0) {
+          carExpensesRecords = cloudExpenses;
+          saveLocalCarData('expenses', carExpensesRecords);
+          renderCarExpensesHistory();
+          calculateCarMetrics();
+        }
+      }, err => console.warn("Expenses cloud sync notice:", err.message));
+    carUnsubscribeListeners.push(unsubExpenses);
+  } catch (e) { }
+
+  // Listen to Car Maintenance
+  try {
+    const unsubMaintenance = db.collection('users').doc(currentUser.uid).collection('car_maintenance')
+      .orderBy('serviceDate', 'desc')
+      .onSnapshot(snapshot => {
+        const cloudMaint = [];
+        snapshot.forEach(doc => {
+          cloudMaint.push({ id: doc.id, ...doc.data() });
+        });
+        if (cloudMaint.length > 0) {
+          carMaintenanceRecords = cloudMaint;
+          saveLocalCarData('maintenance', carMaintenanceRecords);
+          renderCarMaintenanceHistory();
+          updateMaintenanceAlerts();
+        }
+      }, err => console.warn("Maintenance cloud sync notice:", err.message));
+    carUnsubscribeListeners.push(unsubMaintenance);
+  } catch (e) { }
+}
+
+function detachCarListeners() {
+  carUnsubscribeListeners.forEach(unsub => {
+    try { unsub(); } catch (e) { }
+  });
+  carUnsubscribeListeners = [];
+}
+
+// --------------------------------------------------------------------------
+// 7. Vehicle Profile CRUD & Switching
+// --------------------------------------------------------------------------
+function updateVehicleUI() {
+  const activeLabel = document.getElementById('activeVehicleLabel');
+  const heroName = document.getElementById('heroCarName');
+  const heroReg = document.getElementById('heroCarReg');
+  const heroSpecs = document.getElementById('heroCarSpecs');
+  const heroOdoBadge = document.getElementById('heroCarOdoBadge');
+  const dropdownList = document.getElementById('vehicleDropdownList');
+  const settingsList = document.getElementById('settingsVehiclesList');
+
+  const currentOdo = getLatestVehicleOdometer(activeVehicleId);
+
+  if (!activeVehicle) {
+    if (activeLabel) activeLabel.innerText = "Select Car";
+    if (heroName) heroName.innerText = "No Vehicle Configured";
+    if (heroReg) heroReg.innerText = "---";
+    if (heroSpecs) heroSpecs.innerText = "Tap 'Manage Car' to set up your vehicle specifications.";
+    if (heroOdoBadge) heroOdoBadge.innerText = "-- km";
+  } else {
+    const title = activeVehicle.name || `${activeVehicle.make} ${activeVehicle.model}`;
+    const reg = activeVehicle.regNumber || 'No Reg #';
+    if (activeLabel) activeLabel.innerText = title;
+    if (heroName) heroName.innerText = title;
+    if (heroReg) heroReg.innerText = reg;
+    if (heroSpecs) {
+      heroSpecs.innerText = `${activeVehicle.year} ${activeVehicle.make} ${activeVehicle.model} • ${activeVehicle.fuelType || 'Petrol'} (${activeVehicle.tankCapacity || 40}L Tank)`;
+    }
+    if (heroOdoBadge) {
+      heroOdoBadge.innerText = currentOdo > 0 ? `${currentOdo.toLocaleString()} km` : `${(activeVehicle.initialOdometer || 0).toLocaleString()} km`;
+    }
+  }
+
+  // Populate Dropdown List
+  if (dropdownList) {
+    if (userVehicles.length === 0) {
+      dropdownList.innerHTML = '<div style="padding: 10px; font-size: 0.78rem; color: #94a3b8; text-align: center;">No vehicles found. Add your first car!</div>';
+    } else {
+      dropdownList.innerHTML = userVehicles.map(v => `
+        <div class="vehicle-item-row ${v.id === activeVehicleId ? 'active' : ''}" onclick="selectActiveVehicle('${v.id}')">
+          <div>
+            <div class="vehicle-item-name">${escapeHtml(v.name || v.model)}</div>
+            <div class="vehicle-item-sub">${escapeHtml(v.regNumber || v.make)} • ${v.year}</div>
+          </div>
+          ${v.id === activeVehicleId ? '<i class="fa-solid fa-check text-cyan" style="font-size: 0.8rem;"></i>' : ''}
+        </div>
+      `).join('');
+    }
+  }
+
+  // Populate Settings List
+  if (settingsList) {
+    if (userVehicles.length === 0) {
+      settingsList.innerHTML = '<p class="settings-desc">No vehicles configured yet.</p>';
+    } else {
+      settingsList.innerHTML = userVehicles.map(v => `
+        <div class="settings-row-control" style="margin-bottom: 8px;">
+          <div>
+            <strong style="color: #f8fafc; font-size: 0.88rem;">${escapeHtml(v.name || v.model)}</strong>
+            <span style="font-size: 0.75rem; color: #94a3b8; display: block;">${escapeHtml(v.regNumber || '')} (${v.year}) • ${v.fuelType} (${v.tankCapacity}L)</span>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="btn-input-scan" onclick="editVehicle('${v.id}')"><i class="fa-solid fa-pen"></i></button>
+            <button type="button" class="btn-input-scan" style="color: #F87171; border-color: rgba(239, 68, 68, 0.4);" onclick="deleteVehicle('${v.id}')"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+}
+
+function populateVehicleSelectDropdowns() {
+  const selects = ['fuelVehicleSelect', 'earnVehicleSelect', 'carExpVehicleSelect'];
+  selects.forEach(selectId => {
+    const el = document.getElementById(selectId);
+    if (!el) return;
+    if (userVehicles.length === 0) {
+      el.innerHTML = '<option value="">No vehicle configured</option>';
+    } else {
+      el.innerHTML = userVehicles.map(v => `
+        <option value="${v.id}" ${v.id === activeVehicleId ? 'selected' : ''}>
+          ${escapeHtml(v.name || `${v.make} ${v.model}`)} (${escapeHtml(v.regNumber || v.year)})
+        </option>
+      `).join('');
+    }
+  });
+}
+
+function selectActiveVehicle(vehicleId) {
+  activeVehicleId = vehicleId;
+  activeVehicle = userVehicles.find(v => v.id === vehicleId) || null;
+  if (currentUser) {
+    localStorage.setItem('smartflow_active_car_' + currentUser.uid, vehicleId);
+  }
+  closeVehicleDropdown();
+  updateVehicleUI();
+  populateVehicleSelectDropdowns();
+  calculateCarMetrics();
+  renderCarFuelHistory();
+  renderCarEarningsHistory();
+  renderCarExpensesHistory();
+  renderCarMaintenanceHistory();
+  showToast(`Active car: ${activeVehicle?.name || 'Selected Vehicle'}`, "info");
+}
+
+function toggleVehicleDropdown() {
+  const menu = document.getElementById('vehicleDropdownMenu');
+  if (menu) {
+    menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+  }
+}
+function closeVehicleDropdown() {
+  const menu = document.getElementById('vehicleDropdownMenu');
+  if (menu) menu.style.display = 'none';
+}
+
+function openVehicleModal(mode = 'add') {
+  closeVehicleDropdown();
+  const modal = document.getElementById('vehicleModal');
+  const title = document.getElementById('vehicleModalTitle');
+  const editId = document.getElementById('vehicleEditId');
+
+  if (mode === 'edit' && activeVehicle) {
+    if (title) title.innerText = "Edit Vehicle Profile";
+    if (editId) editId.value = activeVehicle.id;
+    document.getElementById('vehName').value = activeVehicle.name || '';
+    document.getElementById('vehMake').value = activeVehicle.make || 'Toyota';
+    document.getElementById('vehModel').value = activeVehicle.model || '';
+    document.getElementById('vehYear').value = activeVehicle.year || 2021;
+    document.getElementById('vehReg').value = activeVehicle.regNumber || '';
+    document.getElementById('vehFuelType').value = activeVehicle.fuelType || 'Petrol';
+    document.getElementById('vehTankCapacity').value = activeVehicle.tankCapacity || 42;
+    document.getElementById('vehInitialOdometer').value = activeVehicle.initialOdometer || 0;
+  } else {
+    if (title) title.innerText = "Add New Vehicle";
+    if (editId) editId.value = "";
+    document.getElementById('vehicleForm').reset();
+    document.getElementById('vehYear').value = new Date().getFullYear();
+    document.getElementById('vehTankCapacity').value = 42;
+    document.getElementById('vehInitialOdometer').value = 45000;
+  }
+
+  if (modal) modal.style.display = 'flex';
+}
+
+function editVehicle(vehicleId) {
+  const v = userVehicles.find(x => x.id === vehicleId);
+  if (v) {
+    activeVehicle = v;
+    activeVehicleId = v.id;
+    openVehicleModal('edit');
+  }
+}
+
+function closeVehicleModal() {
+  const modal = document.getElementById('vehicleModal');
+  if (modal) modal.style.display = 'none';
+}
+
+async function saveVehicleProfile() {
+  if (!currentUser) return;
+
+  const editId = document.getElementById('vehicleEditId')?.value;
+  const name = document.getElementById('vehName').value.trim();
+  const make = document.getElementById('vehMake').value;
+  const model = document.getElementById('vehModel').value.trim();
+  const year = parseInt(document.getElementById('vehYear').value, 10) || new Date().getFullYear();
+  const regNumber = document.getElementById('vehReg').value.trim();
+  const fuelType = document.getElementById('vehFuelType').value;
+  const tankCapacity = parseFloat(document.getElementById('vehTankCapacity').value) || 40;
+  const initialOdometer = parseInt(document.getElementById('vehInitialOdometer').value, 10) || 0;
+
+  if (!name || !model) {
+    showToast("Please enter vehicle name and model", "error");
+    return;
+  }
+
+  const payload = {
+    userId: currentUser.uid,
+    name,
+    make,
+    model,
+    year,
+    regNumber,
+    fuelType,
+    tankCapacity,
+    initialOdometer,
+    updatedAt: new Date().toISOString()
+  };
+
+  // Immediate Local Cache update
+  if (editId) {
+    const idx = userVehicles.findIndex(v => v.id === editId);
+    if (idx !== -1) {
+      userVehicles[idx] = { ...userVehicles[idx], ...payload };
+    }
+  } else {
+    const newCar = {
+      id: 'car_' + Date.now(),
+      ...payload,
+      createdAt: new Date().toISOString()
+    };
+    userVehicles.unshift(newCar);
+    activeVehicleId = newCar.id;
+    activeVehicle = newCar;
+  }
+
+  saveLocalCarData('vehicles', userVehicles);
+  updateVehicleUI();
+  populateVehicleSelectDropdowns();
+  calculateCarMetrics();
+  closeVehicleModal();
+  showToast(editId ? "Vehicle updated!" : "Vehicle profile created!", "success");
+
+  // Cloud Firestore Sync in background
+  try {
+    if (editId) {
+      await db.collection('users').doc(currentUser.uid).collection('vehicles').doc(editId).update({
+        ...payload,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    } else {
+      await db.collection('users').doc(currentUser.uid).collection('vehicles').add({
+        ...payload,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    }
+  } catch (err) {
+    console.warn("Cloud vehicle save notice (saved locally):", err.message);
+  }
+}
+
+async function deleteVehicle(vehicleId) {
+  if (!confirm("Are you sure you want to delete this vehicle?")) return;
+
+  userVehicles = userVehicles.filter(v => v.id !== vehicleId);
+  saveLocalCarData('vehicles', userVehicles);
+
+  if (activeVehicleId === vehicleId) {
+    activeVehicle = userVehicles[0] || null;
+    activeVehicleId = activeVehicle ? activeVehicle.id : '';
+  }
+
+  updateVehicleUI();
+  populateVehicleSelectDropdowns();
+  calculateCarMetrics();
+  showToast("Vehicle removed", "info");
+
+  try {
+    if (currentUser) {
+      await db.collection('users').doc(currentUser.uid).collection('vehicles').doc(vehicleId).delete();
+    }
+  } catch (err) {
+    console.warn("Cloud vehicle delete notice:", err.message);
+  }
+}
+
+// --------------------------------------------------------------------------
+// 8. 3-Way Auto Math & Fuel Tracking
+// --------------------------------------------------------------------------
+function calculate3WayFuel(changedField) {
+  const priceInput = document.getElementById('fuelPricePerLitre');
+  const litresInput = document.getElementById('fuelLitres');
+  const totalInput = document.getElementById('fuelTotalAmount');
+
+  const price = parseFloat(priceInput?.value) || 0;
+  const litres = parseFloat(litresInput?.value) || 0;
+  const total = parseFloat(totalInput?.value) || 0;
+
+  if (changedField === 'price') {
+    if (price > 0 && litres > 0) {
+      totalInput.value = (price * litres).toFixed(2);
+    } else if (price > 0 && total > 0) {
+      litresInput.value = (total / price).toFixed(2);
+    }
+  } else if (changedField === 'litres') {
+    if (litres > 0 && price > 0) {
+      totalInput.value = (price * litres).toFixed(2);
+    } else if (litres > 0 && total > 0) {
+      priceInput.value = (total / litres).toFixed(2);
+    }
+  } else if (changedField === 'total') {
+    if (total > 0 && price > 0) {
+      litresInput.value = (total / price).toFixed(2);
+    } else if (total > 0 && litres > 0) {
+      priceInput.value = (total / litres).toFixed(2);
+    }
+  }
+}
+
+async function saveCarFuelEntry() {
+  if (!currentUser) return;
+
+  const dateVal = document.getElementById('fuelDate').value;
+  const vehicleId = document.getElementById('fuelVehicleSelect').value;
+  const price = parseFloat(document.getElementById('fuelPricePerLitre').value) || 0;
+  const litres = parseFloat(document.getElementById('fuelLitres').value) || 0;
+  const total = parseFloat(document.getElementById('fuelTotalAmount').value) || 0;
+  const odometer = parseInt(document.getElementById('fuelOdometer').value, 10) || 0;
+  const isFullTank = document.getElementById('fuelIsFullTank').checked;
+  const station = document.getElementById('fuelStation').value.trim();
+  const notes = document.getElementById('fuelNotes').value.trim();
+
+  if (!vehicleId) {
+    showToast("Please configure or select a vehicle first", "error");
+    return;
+  }
+  if (litres <= 0 || total <= 0) {
+    showToast("Please enter valid fuel litres and total amount", "error");
+    return;
+  }
+  if (odometer <= 0) {
+    showToast("Please enter current odometer reading for fuel average tracking", "error");
+    return;
+  }
+
+  const newFuelRecord = {
+    id: 'fuel_' + Date.now(),
+    userId: currentUser.uid,
+    vehicleId,
+    date: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
+    pricePerLitre: price > 0 ? price : (total / litres),
+    litres: parseFloat(litres.toFixed(2)),
+    totalAmount: parseFloat(total.toFixed(2)),
+    odometer,
+    isFullTank,
+    station,
+    notes,
+    createdAt: new Date().toISOString()
+  };
+
+  // Immediate Local Cache update
+  carFuelRecords.unshift(newFuelRecord);
+  saveLocalCarData('fuel', carFuelRecords);
+  renderCarFuelHistory();
+  calculateCarMetrics();
+  resetCarFuelForm();
+  showToast("⛽ Petrol refill recorded successfully!", "success");
+
+  // Cloud Firestore Sync in background
+  try {
+    const docRef = await db.collection('users').doc(currentUser.uid).collection('car_fuel').add({
+      ...newFuelRecord,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    newFuelRecord.id = docRef.id;
+    saveLocalCarData('fuel', carFuelRecords);
+  } catch (err) {
+    console.warn("Cloud fuel save notice (saved locally):", err.message);
+  }
+}
+
+function resetCarFuelForm() {
+  document.getElementById('carFuelForm')?.reset();
+  const fuelDateInput = document.getElementById('fuelDate');
+  if (fuelDateInput) {
+    const now = new Date();
+    fuelDateInput.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  const fullTankCheck = document.getElementById('fuelIsFullTank');
+  if (fullTankCheck) fullTankCheck.checked = true;
+  if (activeVehicleId) {
+    const sel = document.getElementById('fuelVehicleSelect');
+    if (sel) sel.value = activeVehicleId;
+  }
+}
+
+async function deleteCarFuelEntry(fuelId) {
+  if (!confirm("Are you sure you want to delete this fuel record?")) return;
+
+  carFuelRecords = carFuelRecords.filter(r => r.id !== fuelId);
+  saveLocalCarData('fuel', carFuelRecords);
+  renderCarFuelHistory();
+  calculateCarMetrics();
+  showToast("Fuel entry deleted", "info");
+
+  try {
+    if (currentUser) {
+      await db.collection('users').doc(currentUser.uid).collection('car_fuel').doc(fuelId).delete();
+    }
+  } catch (e) {
+    console.warn("Cloud fuel delete notice:", e.message);
+  }
+}
+
+function filterFuelHistory() {
+  renderCarFuelHistory();
+}
+
+function renderCarFuelHistory() {
+  const tbody = document.getElementById('fuelHistoryBody');
+  const countBadge = document.getElementById('fuelHistoryCount');
+  const emptyState = document.getElementById('fuelEmptyState');
+  const query = (document.getElementById('fuelSearchInput')?.value || '').toLowerCase().trim();
+
+  if (!tbody) return;
+
+  // Filter records by active vehicle
+  let list = carFuelRecords.filter(r => !activeVehicleId || r.vehicleId === activeVehicleId);
+
+  // Apply search query
+  if (query) {
+    list = list.filter(r =>
+      (r.station && r.station.toLowerCase().includes(query)) ||
+      (r.notes && r.notes.toLowerCase().includes(query))
+    );
+  }
+
+  if (countBadge) countBadge.innerText = `${list.length} Refills`;
+
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    if (emptyState) emptyState.style.display = 'block';
+    return;
+  }
+  if (emptyState) emptyState.style.display = 'none';
+
+  // Sort ascending temporarily to calculate per-interval efficiency
+  const sortedAsc = [...list].sort((a, b) => (a.odometer || 0) - (b.odometer || 0));
+  const intervalMap = {};
+
+  for (let i = 1; i < sortedAsc.length; i++) {
+    const prev = sortedAsc[i - 1];
+    const curr = sortedAsc[i];
+    const dist = (curr.odometer || 0) - (prev.odometer || 0);
+    if (dist > 0 && curr.isFullTank && curr.litres > 0) {
+      const eff = (dist / curr.litres).toFixed(1);
+      intervalMap[curr.id] = `+${dist} km • <strong style="color: #34D399;">${eff} km/L</strong>`;
+    } else if (dist > 0) {
+      intervalMap[curr.id] = `+${dist} km (Partial)`;
+    }
+  }
+
+  // Render rows descending with data-label for mobile card responsiveness
+  tbody.innerHTML = list.map(item => {
+    const d = new Date(item.date);
+    const dateStr = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const tankBadge = item.isFullTank
+      ? '<span class="table-badge badge-full-tank"><i class="fa-solid fa-circle-check"></i> Full Tank</span>'
+      : '<span class="table-badge badge-partial-tank"><i class="fa-solid fa-circle-half-stroke"></i> Partial</span>';
+    const intervalStr = intervalMap[item.id] || '---';
+
+    return `
+      <tr>
+        <td data-label="Date"><strong>${dateStr}</strong><br><span style="font-size: 0.72rem; color: #94a3b8;">${timeStr}</span></td>
+        <td data-label="Quantity"><strong>${item.litres} L</strong></td>
+        <td data-label="Price / L">Rs. ${item.pricePerLitre || (item.totalAmount / item.litres).toFixed(1)}</td>
+        <td data-label="Total Cost"><strong style="color: #F59E0B;">Rs. ${Number(item.totalAmount).toLocaleString()}</strong></td>
+        <td data-label="Odometer"><span style="font-family: monospace; font-size: 0.88rem;">${item.odometer.toLocaleString()} km</span></td>
+        <td data-label="Mileage">${intervalStr}</td>
+        <td data-label="Tank">${tankBadge}</td>
+        <td data-label="Action">
+          <button type="button" class="btn-input-scan" style="color: #F87171; border-color: rgba(239, 68, 68, 0.4); padding: 4px 8px;" onclick="deleteCarFuelEntry('${item.id}')" title="Delete Refill">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// --------------------------------------------------------------------------
+// 9. Weighted Full-Tank-to-Full-Tank Fuel Average Engine
+// --------------------------------------------------------------------------
+function calculateWeightedFuelAverage(vehicleId) {
+  const records = carFuelRecords
+    .filter(r => !vehicleId || r.vehicleId === vehicleId)
+    .sort((a, b) => (a.odometer || 0) - (b.odometer || 0));
+
+  let totalIntervalKm = 0;
+  let totalIntervalLitres = 0;
+  let totalIntervalCost = 0;
+  let bestAvg = 0;
+  let worstAvg = 999;
+  let intervalsCount = 0;
+
+  let currentIntervalLitres = 0;
+  let currentIntervalCost = 0;
+  let lastFullOdometer = null;
+
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    if (r.isFullTank) {
+      if (lastFullOdometer !== null) {
+        const intervalDistance = (r.odometer || 0) - lastFullOdometer;
+        currentIntervalLitres += (r.litres || 0);
+        currentIntervalCost += (r.totalAmount || 0);
+
+        if (intervalDistance > 0 && currentIntervalLitres > 0) {
+          totalIntervalKm += intervalDistance;
+          totalIntervalLitres += currentIntervalLitres;
+          totalIntervalCost += currentIntervalCost;
+
+          const intervalEff = intervalDistance / currentIntervalLitres;
+          if (intervalEff > bestAvg) bestAvg = intervalEff;
+          if (intervalEff < worstAvg) worstAvg = intervalEff;
+          intervalsCount++;
+        }
+      }
+      lastFullOdometer = r.odometer || 0;
+      currentIntervalLitres = 0;
+      currentIntervalCost = 0;
+    } else {
+      if (lastFullOdometer !== null) {
+        currentIntervalLitres += (r.litres || 0);
+        currentIntervalCost += (r.totalAmount || 0);
+      }
+    }
+  }
+
+  if (intervalsCount === 0 || totalIntervalLitres === 0) {
+    return {
+      hasData: false,
+      avgKmPerL: null,
+      lPer100km: null,
+      costPerKm: null,
+      bestAvg: null,
+      worstAvg: null
+    };
+  }
+
+  const avgKmPerL = totalIntervalKm / totalIntervalLitres;
+  const lPer100km = (100 / avgKmPerL);
+  const costPerKm = (totalIntervalCost / totalIntervalKm);
+
+  return {
+    hasData: true,
+    avgKmPerL: avgKmPerL.toFixed(1),
+    lPer100km: lPer100km.toFixed(1),
+    costPerKm: costPerKm.toFixed(1),
+    bestAvg: bestAvg > 0 ? bestAvg.toFixed(1) : '--',
+    worstAvg: worstAvg < 999 ? worstAvg.toFixed(1) : '--'
+  };
+}
+
+// --------------------------------------------------------------------------
+// 10. Camera-Based Odometer Scanner with Real OCR
+// --------------------------------------------------------------------------
+function openOdometerScanner(targetInputId = 'fuelOdometer') {
+  const modal = document.getElementById('odometerScannerModal');
+  const targetHidden = document.getElementById('ocrTargetInputId');
+  if (targetHidden) targetHidden.value = targetInputId;
+
+  retryOdometerScan();
+  if (modal) modal.style.display = 'flex';
+}
+
+function closeOdometerScanner() {
+  const modal = document.getElementById('odometerScannerModal');
+  if (modal) modal.style.display = 'none';
+}
+
+function retryOdometerScan() {
+  const placeholder = document.getElementById('ocrPlaceholder');
+  const previewContainer = document.getElementById('ocrPreviewContainer');
+  const statusBar = document.getElementById('ocrStatusBar');
+  const confirmBox = document.getElementById('ocrConfirmationBox');
+  const previewImg = document.getElementById('ocrPreviewImg');
+  const camInput = document.getElementById('odometerCameraInput');
+  const galInput = document.getElementById('odometerGalleryInput');
+
+  if (placeholder) placeholder.style.display = 'block';
+  if (previewContainer) previewContainer.style.display = 'none';
+  if (statusBar) statusBar.style.display = 'none';
+  if (confirmBox) confirmBox.style.display = 'none';
+  if (previewImg) previewImg.src = '';
+  if (camInput) camInput.value = '';
+  if (galInput) galInput.value = '';
+}
+
+window.handleNativeOdometerPhoto = function (dataUrl) {
+  if (!dataUrl) return;
+  const placeholder = document.getElementById('ocrPlaceholder');
+  const previewContainer = document.getElementById('ocrPreviewContainer');
+  const previewImg = document.getElementById('ocrPreviewImg');
+
+  if (placeholder) placeholder.style.display = 'none';
+  if (previewContainer) previewContainer.style.display = 'block';
+  if (previewImg) previewImg.src = dataUrl;
+
+  runOdometerOCR(dataUrl);
+};
+
+function triggerOdometerCamera() {
+  if (window.AndroidCamera && typeof window.AndroidCamera.openCamera === 'function') {
+    window.AndroidCamera.openCamera();
+  } else {
+    const input = document.getElementById('odometerCameraInput');
+    if (input) input.click();
+  }
+}
+
+function triggerOdometerGallery() {
+  if (window.AndroidCamera && typeof window.AndroidCamera.openGallery === 'function') {
+    window.AndroidCamera.openGallery();
+  } else {
+    const input = document.getElementById('odometerGalleryInput');
+    if (input) input.click();
+  }
+}
+
+function handleOdometerImageSelected(input) {
+  if (!input.files || !input.files[0]) return;
+  const file = input.files[0];
+
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const dataUrl = e.target.result;
+    const placeholder = document.getElementById('ocrPlaceholder');
+    const previewContainer = document.getElementById('ocrPreviewContainer');
+    const previewImg = document.getElementById('ocrPreviewImg');
+
+    if (placeholder) placeholder.style.display = 'none';
+    if (previewContainer) previewContainer.style.display = 'block';
+    if (previewImg) previewImg.src = dataUrl;
+
+    runOdometerOCR(dataUrl);
+  };
+  reader.readAsDataURL(file);
+}
+
+async function runOdometerOCR(imageDataUrl) {
+  const statusBar = document.getElementById('ocrStatusBar');
+  const statusText = document.getElementById('ocrStatusText');
+  const confirmBox = document.getElementById('ocrConfirmationBox');
+  const confirmedInput = document.getElementById('ocrConfirmedValue');
+  const warningLower = document.getElementById('ocrWarningLowerReading');
+  const warningLowerText = document.getElementById('ocrWarningLowerText');
+
+  if (statusBar) statusBar.style.display = 'flex';
+  if (statusText) statusText.innerText = "Initializing OCR Engine...";
+
+  if (typeof Tesseract === 'undefined') {
+    if (statusBar) statusBar.style.display = 'none';
+    showToast("OCR engine offline. Please type odometer reading manually.", "warning");
+    if (confirmBox) confirmBox.style.display = 'block';
+    if (confirmedInput) confirmedInput.focus();
+    return;
+  }
+
+  try {
+    if (statusText) statusText.innerText = "Analyzing odometer image...";
+
+    const result = await Tesseract.recognize(
+      imageDataUrl,
+      'eng',
+      {
+        logger: m => {
+          if (statusText && m.status === 'recognizing text') {
+            const pct = Math.round((m.progress || 0) * 100);
+            statusText.innerText = `Recognizing cluster text: ${pct}%`;
+          }
+        }
+      }
+    );
+
+    if (statusBar) statusBar.style.display = 'none';
+
+    const rawText = result.data.text || '';
+    const matches = rawText.match(/\b\d{4,7}\b/g);
+    let detectedReading = null;
+
+    if (matches && matches.length > 0) {
+      const nonYears = matches.filter(m => {
+        const val = parseInt(m, 10);
+        return val < 2020 || val > 2030;
+      });
+      const candidates = nonYears.length > 0 ? nonYears : matches;
+      detectedReading = parseInt(candidates[0], 10);
+    } else {
+      const fallbackMatches = rawText.match(/\d{3,}/g);
+      if (fallbackMatches && fallbackMatches.length > 0) {
+        detectedReading = parseInt(fallbackMatches[0], 10);
+      }
+    }
+
+    if (confirmBox) confirmBox.style.display = 'block';
+    if (confirmedInput) {
+      confirmedInput.value = detectedReading ? detectedReading : '';
+      if (!detectedReading) {
+        showToast("Could not confidently detect digits. Please verify or type below.", "info");
+      }
+    }
+
+    const latestOdo = getLatestVehicleOdometer(activeVehicleId);
+    if (detectedReading && latestOdo > 0 && detectedReading < latestOdo) {
+      if (warningLower) warningLower.style.display = 'flex';
+      if (warningLowerText) {
+        warningLowerText.innerText = `Detected reading (${detectedReading.toLocaleString()} km) is lower than your last recorded odometer (${latestOdo.toLocaleString()} km).`;
+      }
+    } else {
+      if (warningLower) warningLower.style.display = 'none';
+    }
+
+  } catch (err) {
+    console.error("OCR Processing Error:", err);
+    if (statusBar) statusBar.style.display = 'none';
+    showToast("OCR scan error. Please type odometer reading manually.", "warning");
+    if (confirmBox) confirmBox.style.display = 'block';
+  }
+}
+
+function applyOdometerOCRResult() {
+  const confirmedInput = document.getElementById('ocrConfirmedValue');
+  const val = parseInt(confirmedInput?.value, 10);
+  const targetId = document.getElementById('ocrTargetInputId')?.value || 'fuelOdometer';
+
+  if (!val || isNaN(val)) {
+    showToast("Please enter or confirm a valid odometer reading", "error");
+    return;
+  }
+
+  const targetInput = document.getElementById(targetId);
+  if (targetInput) {
+    targetInput.value = val;
+    targetInput.dispatchEvent(new Event('input'));
+    showToast(`Odometer set to ${val.toLocaleString()} km`, "success");
+  }
+
+  closeOdometerScanner();
+}
+
+function getLatestVehicleOdometer(vehicleId) {
+  let highest = 0;
+  if (activeVehicle && activeVehicle.initialOdometer) {
+    highest = activeVehicle.initialOdometer;
+  }
+
+  carFuelRecords.forEach(r => {
+    if ((!vehicleId || r.vehicleId === vehicleId) && r.odometer > highest) {
+      highest = r.odometer;
+    }
+  });
+  carExpensesRecords.forEach(r => {
+    if ((!vehicleId || r.vehicleId === vehicleId) && r.odometer > highest) {
+      highest = r.odometer;
+    }
+  });
+  carMaintenanceRecords.forEach(r => {
+    if ((!vehicleId || r.vehicleId === vehicleId) && r.serviceOdometer > highest) {
+      highest = r.serviceOdometer;
+    }
+  });
+
+  return highest;
+}
+
+// --------------------------------------------------------------------------
+// 11. Ride Earnings Engine (inDrive, Yango, Bykea, Private, Other)
+// --------------------------------------------------------------------------
+function onEarningsPlatformChange(val) {
+  const customGroup = document.getElementById('customPlatformGroup');
+  if (customGroup) {
+    customGroup.style.display = val === 'Other' ? 'block' : 'none';
+  }
+}
+
+function calculateNetEarnings() {
+  const gross = parseFloat(document.getElementById('earnGross')?.value) || 0;
+  const commission = parseFloat(document.getElementById('earnCommission')?.value) || 0;
+  const tips = parseFloat(document.getElementById('earnTips')?.value) || 0;
+
+  const net = (gross + tips) - commission;
+  const netInput = document.getElementById('earnNet');
+  if (netInput) netInput.value = Math.max(0, net);
+}
+
+async function saveCarEarningsEntry() {
+  if (!currentUser) return;
+
+  const dateVal = document.getElementById('earnDate').value;
+  const vehicleId = document.getElementById('earnVehicleSelect').value;
+  const platformSelect = document.getElementById('earnPlatformSelect').value;
+  const customPlatform = document.getElementById('earnCustomPlatform')?.value.trim();
+  const platform = (platformSelect === 'Other' && customPlatform) ? customPlatform : platformSelect;
+
+  const gross = parseFloat(document.getElementById('earnGross').value) || 0;
+  const commission = parseFloat(document.getElementById('earnCommission').value) || 0;
+  const tips = parseFloat(document.getElementById('earnTips').value) || 0;
+  const net = (gross + tips) - commission;
+  const ridesCount = parseInt(document.getElementById('earnRidesCount').value, 10) || 1;
+  const distance = parseFloat(document.getElementById('earnDistance').value) || 0;
+  const paymentMethod = document.getElementById('earnPaymentMethod').value;
+  const notes = document.getElementById('earnNotes').value.trim();
+
+  if (!vehicleId) {
+    showToast("Please configure or select a vehicle first", "error");
+    return;
+  }
+  if (gross <= 0) {
+    showToast("Please enter gross fare amount", "error");
+    return;
+  }
+
+  const newEarnRecord = {
+    id: 'earn_' + Date.now(),
+    userId: currentUser.uid,
+    vehicleId,
+    date: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
+    platform,
+    grossEarnings: gross,
+    commission,
+    tips,
+    netEarnings: net,
+    ridesCount,
+    distance,
+    paymentMethod,
+    notes,
+    createdAt: new Date().toISOString()
+  };
+
+  // Immediate Local Cache update
+  carEarningsRecords.unshift(newEarnRecord);
+  saveLocalCarData('earnings', carEarningsRecords);
+  renderCarEarningsHistory();
+  calculateCarMetrics();
+  resetCarEarningsForm();
+  showToast(`💰 Rs. ${net.toLocaleString()} earnings recorded!`, "success");
+
+  // Cloud Firestore Sync in background
+  try {
+    const docRef = await db.collection('users').doc(currentUser.uid).collection('car_earnings').add({
+      ...newEarnRecord,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    newEarnRecord.id = docRef.id;
+    saveLocalCarData('earnings', carEarningsRecords);
+  } catch (err) {
+    console.warn("Cloud earnings save notice (saved locally):", err.message);
+  }
+}
+
+function resetCarEarningsForm() {
+  document.getElementById('carEarningsForm')?.reset();
+  const earnDateInput = document.getElementById('earnDate');
+  if (earnDateInput) {
+    const now = new Date();
+    earnDateInput.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  const ridesInput = document.getElementById('earnRidesCount');
+  if (ridesInput) ridesInput.value = 1;
+  const customGroup = document.getElementById('customPlatformGroup');
+  if (customGroup) customGroup.style.display = 'none';
+  if (activeVehicleId) {
+    const sel = document.getElementById('earnVehicleSelect');
+    if (sel) sel.value = activeVehicleId;
+  }
+}
+
+async function deleteCarEarningsEntry(earnId) {
+  if (!confirm("Are you sure you want to delete this earning entry?")) return;
+
+  carEarningsRecords = carEarningsRecords.filter(r => r.id !== earnId);
+  saveLocalCarData('earnings', carEarningsRecords);
+  renderCarEarningsHistory();
+  calculateCarMetrics();
+  showToast("Earnings entry deleted", "info");
+
+  try {
+    if (currentUser) {
+      await db.collection('users').doc(currentUser.uid).collection('car_earnings').doc(earnId).delete();
+    }
+  } catch (e) {
+    console.warn("Cloud earnings delete notice:", e.message);
+  }
+}
+
+function filterEarningsHistory() {
+  renderCarEarningsHistory();
+}
+
+function renderCarEarningsHistory() {
+  const tbody = document.getElementById('earningsHistoryBody');
+  const countBadge = document.getElementById('earnHistoryCount');
+  const emptyState = document.getElementById('earningsEmptyState');
+  const filter = document.getElementById('earnPlatformFilter')?.value || 'all';
+
+  if (!tbody) return;
+
+  let list = carEarningsRecords.filter(r => !activeVehicleId || r.vehicleId === activeVehicleId);
+
+  if (filter !== 'all') {
+    list = list.filter(r => r.platform === filter);
+  }
+
+  if (countBadge) countBadge.innerText = `${list.length} Entries`;
+
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    if (emptyState) emptyState.style.display = 'block';
+    return;
+  }
+  if (emptyState) emptyState.style.display = 'none';
+
+  tbody.innerHTML = list.map(item => {
+    const d = new Date(item.date);
+    const dateStr = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    return `
+      <tr>
+        <td data-label="Date"><strong>${dateStr}</strong><br><span style="font-size: 0.72rem; color: #94a3b8;">${timeStr}</span></td>
+        <td data-label="Platform"><span class="table-badge badge-platform">${escapeHtml(item.platform || 'Ride')}</span></td>
+        <td data-label="Rides"><strong>${item.ridesCount || 1}</strong></td>
+        <td data-label="Gross">Rs. ${Number(item.grossEarnings).toLocaleString()}</td>
+        <td data-label="Commission" style="color: #F87171;">&minus; Rs. ${Number(item.commission || 0).toLocaleString()}</td>
+        <td data-label="Tips" style="color: #34D399;">+ Rs. ${Number(item.tips || 0).toLocaleString()}</td>
+        <td data-label="Net Profit"><strong style="color: #34D399; font-size: 0.95rem;">Rs. ${Number(item.netEarnings).toLocaleString()}</strong></td>
+        <td data-label="Payment"><span style="font-size: 0.75rem; color: #94a3b8;">${escapeHtml(item.paymentMethod || 'Cash')}</span></td>
+        <td data-label="Action">
+          <button type="button" class="btn-input-scan" style="color: #F87171; border-color: rgba(239, 68, 68, 0.4); padding: 4px 8px;" onclick="deleteCarEarningsEntry('${item.id}')" title="Delete Entry">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// --------------------------------------------------------------------------
+// 12. Dedicated Car Expenses CRUD
+// --------------------------------------------------------------------------
+function onCarExpenseCategoryChange(val) {
+  const customGroup = document.getElementById('customCarExpCategoryGroup');
+  if (customGroup) {
+    customGroup.style.display = val === 'Other' ? 'block' : 'none';
+  }
+}
+
+async function saveCarExpenseEntry() {
+  if (!currentUser) return;
+
+  const categorySelect = document.getElementById('carExpCategory').value;
+  const customCategory = document.getElementById('carExpCustomCategory')?.value.trim();
+  const category = (categorySelect === 'Other' && customCategory) ? customCategory : categorySelect;
+
+  const amount = parseFloat(document.getElementById('carExpAmount').value) || 0;
+  const dateVal = document.getElementById('carExpDate').value;
+  const vehicleId = document.getElementById('carExpVehicleSelect').value;
+  const odometer = parseInt(document.getElementById('carExpOdometer').value, 10) || 0;
+  const notes = document.getElementById('carExpNotes').value.trim();
+
+  if (!vehicleId) {
+    showToast("Please configure or select a vehicle first", "error");
+    return;
+  }
+  if (amount <= 0) {
+    showToast("Please enter expense amount", "error");
+    return;
+  }
+
+  const newExpRecord = {
+    id: 'exp_' + Date.now(),
+    userId: currentUser.uid,
+    vehicleId,
+    category,
+    amount,
+    date: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
+    odometer,
+    notes,
+    createdAt: new Date().toISOString()
+  };
+
+  // Immediate Local Cache update
+  carExpensesRecords.unshift(newExpRecord);
+  saveLocalCarData('expenses', carExpensesRecords);
+  renderCarExpensesHistory();
+  calculateCarMetrics();
+  resetCarExpenseForm();
+  showToast(`Car expense (${category}) recorded!`, "success");
+
+  // Cloud Firestore Sync in background
+  try {
+    const docRef = await db.collection('users').doc(currentUser.uid).collection('car_expenses').add({
+      ...newExpRecord,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    newExpRecord.id = docRef.id;
+    saveLocalCarData('expenses', carExpensesRecords);
+  } catch (err) {
+    console.warn("Cloud expense save notice (saved locally):", err.message);
+  }
+}
+
+function resetCarExpenseForm() {
+  document.getElementById('carExpenseForm')?.reset();
+  const expDateInput = document.getElementById('carExpDate');
+  if (expDateInput) {
+    const now = new Date();
+    expDateInput.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  const customGroup = document.getElementById('customCarExpCategoryGroup');
+  if (customGroup) customGroup.style.display = 'none';
+  if (activeVehicleId) {
+    const sel = document.getElementById('carExpVehicleSelect');
+    if (sel) sel.value = activeVehicleId;
+  }
+}
+
+async function deleteCarExpenseEntry(expId) {
+  if (!confirm("Are you sure you want to delete this car expense?")) return;
+
+  carExpensesRecords = carExpensesRecords.filter(r => r.id !== expId);
+  saveLocalCarData('expenses', carExpensesRecords);
+  renderCarExpensesHistory();
+  calculateCarMetrics();
+  showToast("Expense entry deleted", "info");
+
+  try {
+    if (currentUser) {
+      await db.collection('users').doc(currentUser.uid).collection('car_expenses').doc(expId).delete();
+    }
+  } catch (e) {
+    console.warn("Cloud expense delete notice:", e.message);
+  }
+}
+
+function filterCarExpensesHistory() {
+  renderCarExpensesHistory();
+}
+
+function renderCarExpensesHistory() {
+  const tbody = document.getElementById('carExpensesHistoryBody');
+  const countBadge = document.getElementById('carExpHistoryCount');
+  const emptyState = document.getElementById('carExpensesEmptyState');
+  const filter = document.getElementById('carExpCategoryFilter')?.value || 'all';
+
+  if (!tbody) return;
+
+  let list = carExpensesRecords.filter(r => !activeVehicleId || r.vehicleId === activeVehicleId);
+
+  if (filter !== 'all') {
+    list = list.filter(r => r.category === filter);
+  }
+
+  if (countBadge) countBadge.innerText = `${list.length} Expenses`;
+
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    if (emptyState) emptyState.style.display = 'block';
+    return;
+  }
+  if (emptyState) emptyState.style.display = 'none';
+
+  tbody.innerHTML = list.map(item => {
+    const d = new Date(item.date);
+    const dateStr = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    return `
+      <tr>
+        <td data-label="Date"><strong>${dateStr}</strong><br><span style="font-size: 0.72rem; color: #94a3b8;">${timeStr}</span></td>
+        <td data-label="Category"><span class="table-badge" style="background: rgba(168, 85, 247, 0.15); color: #C084FC;">${escapeHtml(item.category || 'Expense')}</span></td>
+        <td data-label="Amount"><strong style="color: #F87171;">Rs. ${Number(item.amount).toLocaleString()}</strong></td>
+        <td data-label="Odometer">${item.odometer ? item.odometer.toLocaleString() + ' km' : '---'}</td>
+        <td data-label="Notes"><span style="font-size: 0.75rem; color: #94a3b8;">${escapeHtml(item.notes || '---')}</span></td>
+        <td data-label="Action">
+          <button type="button" class="btn-input-scan" style="color: #F87171; border-color: rgba(239, 68, 68, 0.4); padding: 4px 8px;" onclick="deleteCarExpenseEntry('${item.id}')" title="Delete Expense">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// --------------------------------------------------------------------------
+// 13. Maintenance Tracking & Configurable Reminders
+// --------------------------------------------------------------------------
+async function saveCarMaintenanceEntry() {
+  if (!currentUser) return;
+
+  const category = document.getElementById('maintCategory').value;
+  const cost = parseFloat(document.getElementById('maintCost').value) || 0;
+  const dateVal = document.getElementById('maintDate').value;
+  const serviceOdometer = parseInt(document.getElementById('maintOdometer').value, 10) || 0;
+  const nextServiceOdometer = parseInt(document.getElementById('maintNextOdometer').value, 10) || (serviceOdometer + 5000);
+  const notes = document.getElementById('maintNotes').value.trim();
+
+  if (!activeVehicleId) {
+    showToast("Please configure or select a vehicle first", "error");
+    return;
+  }
+  if (serviceOdometer <= 0) {
+    showToast("Please enter service odometer reading", "error");
+    return;
+  }
+
+  const newMaintRecord = {
+    id: 'maint_' + Date.now(),
+    userId: currentUser.uid,
+    vehicleId: activeVehicleId,
+    category,
+    cost,
+    serviceDate: dateVal || new Date().toISOString().slice(0, 10),
+    serviceOdometer,
+    nextServiceOdometer,
+    notes,
+    createdAt: new Date().toISOString()
+  };
+
+  // Immediate Local Cache update
+  carMaintenanceRecords.unshift(newMaintRecord);
+  saveLocalCarData('maintenance', carMaintenanceRecords);
+
+  // Auto-record into car_expenses so P&L includes this upkeep
+  const autoExp = {
+    id: 'exp_maint_' + Date.now(),
+    userId: currentUser.uid,
+    vehicleId: activeVehicleId,
+    category: category,
+    amount: cost,
+    date: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
+    odometer: serviceOdometer,
+    notes: "Service: " + notes,
+    createdAt: new Date().toISOString()
+  };
+  carExpensesRecords.unshift(autoExp);
+  saveLocalCarData('expenses', carExpensesRecords);
+
+  renderCarMaintenanceHistory();
+  renderCarExpensesHistory();
+  calculateCarMetrics();
+  updateMaintenanceAlerts();
+  resetCarMaintForm();
+  showToast("Maintenance service logged & reminders updated!", "success");
+
+  // Cloud Firestore Sync in background
+  try {
+    const docRef = await db.collection('users').doc(currentUser.uid).collection('car_maintenance').add({
+      ...newMaintRecord,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    newMaintRecord.id = docRef.id;
+    saveLocalCarData('maintenance', carMaintenanceRecords);
+
+    await db.collection('users').doc(currentUser.uid).collection('car_expenses').add({
+      ...autoExp,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  } catch (err) {
+    console.warn("Cloud maintenance save notice (saved locally):", err.message);
+  }
+}
+
+function resetCarMaintForm() {
+  document.getElementById('carMaintForm')?.reset();
+  const maintDateInput = document.getElementById('maintDate');
+  if (maintDateInput) maintDateInput.value = new Date().toISOString().slice(0, 10);
+}
+
+async function deleteCarMaintenanceEntry(maintId) {
+  if (!confirm("Are you sure you want to delete this maintenance entry?")) return;
+
+  carMaintenanceRecords = carMaintenanceRecords.filter(r => r.id !== maintId);
+  saveLocalCarData('maintenance', carMaintenanceRecords);
+  renderCarMaintenanceHistory();
+  updateMaintenanceAlerts();
+  showToast("Maintenance record deleted", "info");
+
+  try {
+    if (currentUser) {
+      await db.collection('users').doc(currentUser.uid).collection('car_maintenance').doc(maintId).delete();
+    }
+  } catch (e) {
+    console.warn("Cloud maintenance delete notice:", e.message);
+  }
+}
+
+function renderCarMaintenanceHistory() {
+  const tbody = document.getElementById('maintHistoryBody');
+  const countBadge = document.getElementById('maintHistoryCount');
+  const emptyState = document.getElementById('maintEmptyState');
+
+  if (!tbody) return;
+
+  const list = carMaintenanceRecords.filter(r => !activeVehicleId || r.vehicleId === activeVehicleId);
+
+  if (countBadge) countBadge.innerText = `${list.length} Services`;
+
+  if (list.length === 0) {
+    tbody.innerHTML = '';
+    if (emptyState) emptyState.style.display = 'block';
+    return;
+  }
+  if (emptyState) emptyState.style.display = 'none';
+
+  tbody.innerHTML = list.map(item => {
+    return `
+      <tr>
+        <td data-label="Date"><strong>${item.serviceDate || '---'}</strong></td>
+        <td data-label="Type"><span class="table-badge" style="background: rgba(56, 189, 248, 0.15); color: #38BDF8;">${escapeHtml(item.category)}</span></td>
+        <td data-label="Cost">Rs. ${Number(item.cost || 0).toLocaleString()}</td>
+        <td data-label="Service Odo"><span style="font-family: monospace;">${Number(item.serviceOdometer).toLocaleString()} km</span></td>
+        <td data-label="Next Due"><span style="font-family: monospace; color: #F59E0B;">${item.nextServiceOdometer ? Number(item.nextServiceOdometer).toLocaleString() + ' km' : '---'}</span></td>
+        <td data-label="Notes"><span style="font-size: 0.75rem; color: #94a3b8;">${escapeHtml(item.notes || '---')}</span></td>
+        <td data-label="Action">
+          <button type="button" class="btn-input-scan" style="color: #F87171; border-color: rgba(239, 68, 68, 0.4); padding: 4px 8px;" onclick="deleteCarMaintenanceEntry('${item.id}')" title="Delete Record">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function updateMaintenanceAlerts() {
+  const alertBox = document.getElementById('carMaintenanceAlertBox');
+  const alertList = document.getElementById('carAlertItemsList');
+  const alertCountBadge = document.getElementById('carAlertCountBadge');
+  const remindersContainer = document.getElementById('maintRemindersContainer');
+
+  const currentOdo = getLatestVehicleOdometer(activeVehicleId);
+
+  const standardReminders = [
+    { name: 'Engine Oil', interval: 5000, icon: 'fa-oil-can' },
+    { name: 'Oil & Air Filter', interval: 5000, icon: 'fa-filter' },
+    { name: 'Brake Pads', interval: 20000, icon: 'fa-circle-stop' },
+    { name: 'Tyre Rotation / Tread', interval: 15000, icon: 'fa-circle-notch' },
+    { name: 'General Tuning & Plugs', interval: 10000, icon: 'fa-wrench' }
+  ];
+
+  const alerts = [];
+  const reminderCards = [];
+
+  standardReminders.forEach(std => {
+    const matches = carMaintenanceRecords.filter(m =>
+      (!activeVehicleId || m.vehicleId === activeVehicleId) &&
+      m.category && m.category.toLowerCase().includes(std.name.toLowerCase().split(' ')[0])
+    );
+
+    let nextDueKm = 0;
+    let lastKm = 0;
+    if (matches.length > 0) {
+      lastKm = matches[0].serviceOdometer || 0;
+      nextDueKm = matches[0].nextServiceOdometer || (lastKm + std.interval);
+    } else {
+      lastKm = activeVehicle?.initialOdometer || 0;
+      nextDueKm = lastKm + std.interval;
+    }
+
+    const remainingKm = nextDueKm - currentOdo;
+    const isOverdue = remainingKm <= 0;
+    const isUpcoming = remainingKm > 0 && remainingKm <= 600;
+
+    if (isOverdue) {
+      alerts.push({
+        title: `${std.name} is OVERDUE by ${Math.abs(remainingKm).toLocaleString()} km!`,
+        sub: `Due at ${nextDueKm.toLocaleString()} km (Current: ${currentOdo.toLocaleString()} km)`,
+        isOverdue: true
+      });
+    } else if (isUpcoming) {
+      alerts.push({
+        title: `${std.name} due soon in ${remainingKm.toLocaleString()} km`,
+        sub: `Scheduled for ${nextDueKm.toLocaleString()} km`,
+        isOverdue: false
+      });
+    }
+
+    reminderCards.push(`
+      <div class="car-card" style="margin-bottom: 10px; padding: 12px 14px;">
+        <div style="display: flex; align-items: center; justify-content: space-between;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="sheet-icon ${isOverdue ? 'bg-purple' : (isUpcoming ? 'bg-gold' : 'bg-cyan')}" style="width: 34px; height: 34px; font-size: 1rem;">
+              <i class="fa-solid ${std.icon}"></i>
+            </div>
+            <div>
+              <strong style="font-size: 0.88rem; color: #f8fafc;">${std.name}</strong>
+              <span style="font-size: 0.72rem; color: #94a3b8; display: block;">Every ${std.interval.toLocaleString()} km • Last: ${lastKm.toLocaleString()} km</span>
+            </div>
+          </div>
+          <div>
+            ${isOverdue
+        ? `<span class="table-badge" style="background: rgba(239, 68, 68, 0.2); color: #F87171;"><i class="fa-solid fa-triangle-exclamation"></i> OVERDUE (${Math.abs(remainingKm)} km)</span>`
+        : (isUpcoming
+          ? `<span class="table-badge badge-partial-tank"><i class="fa-solid fa-bell"></i> DUE SOON (${remainingKm} km)</span>`
+          : `<span class="table-badge badge-full-tank"><i class="fa-solid fa-check"></i> OK (${remainingKm.toLocaleString()} km)</span>`
+        )
+      }
+          </div>
+        </div>
+      </div>
+    `);
+  });
+
+  if (remindersContainer) {
+    remindersContainer.innerHTML = reminderCards.join('');
+  }
+
+  if (alerts.length > 0) {
+    if (alertBox) alertBox.style.display = 'block';
+    if (alertCountBadge) alertCountBadge.innerText = `${alerts.length} alerts`;
+    if (alertList) {
+      alertList.innerHTML = alerts.map(a => `
+        <div class="car-alert-item">
+          <div>
+            <strong style="color: ${a.isOverdue ? '#F87171' : '#F59E0B'};">${a.title}</strong>
+            <span style="display: block; font-size: 0.72rem; color: #94a3b8;">${a.sub}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+  } else {
+    if (alertBox) alertBox.style.display = 'none';
+  }
+}
+
+// --------------------------------------------------------------------------
+// 14. Financial Overview Filter & Main Dashboard KPIs Engine
+// --------------------------------------------------------------------------
+function setCarOverviewFilter(filter) {
+  carOverviewFilter = filter;
+  const btnToday = document.getElementById('btnCarOverviewToday');
+  const btnMonth = document.getElementById('btnCarOverviewMonth');
+
+  if (filter === 'today') {
+    if (btnToday) btnToday.classList.add('active');
+    if (btnMonth) btnMonth.classList.remove('active');
+  } else {
+    if (btnMonth) btnMonth.classList.add('active');
+    if (btnToday) btnToday.classList.remove('active');
+  }
+
+  calculateCarMetrics();
+}
+
+function calculateCarMetrics() {
+  const currentOdo = getLatestVehicleOdometer(activeVehicleId);
+  const initialOdo = activeVehicle?.initialOdometer || 0;
+  const totalDistance = Math.max(0, currentOdo - initialOdo);
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const currentMonthPrefix = new Date().toISOString().slice(0, 7);
+
+  const fuelList = carFuelRecords.filter(r => !activeVehicleId || r.vehicleId === activeVehicleId);
+  const earnList = carEarningsRecords.filter(r => !activeVehicleId || r.vehicleId === activeVehicleId);
+  const expList = carExpensesRecords.filter(r => !activeVehicleId || r.vehicleId === activeVehicleId);
+
+  // Active filter sums (Today vs Month)
+  const isToday = carOverviewFilter === 'today';
+  const dateMatch = isToday ? todayStr : currentMonthPrefix;
+
+  const filterEarnings = earnList
+    .filter(r => r.date && r.date.startsWith(dateMatch))
+    .reduce((sum, r) => sum + (Number(r.netEarnings) || 0), 0);
+
+  const filterRides = earnList
+    .filter(r => r.date && r.date.startsWith(dateMatch))
+    .reduce((sum, r) => sum + (Number(r.ridesCount) || 1), 0);
+
+  const filterFuelCost = fuelList
+    .filter(r => r.date && r.date.startsWith(dateMatch))
+    .reduce((sum, r) => sum + (Number(r.totalAmount) || 0), 0);
+
+  const filterOtherExpenses = expList
+    .filter(r => r.date && r.date.startsWith(dateMatch))
+    .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+
+  const filterTotalExpenses = filterFuelCost + filterOtherExpenses;
+  const filterProfit = filterEarnings - filterTotalExpenses;
+
+  // Efficiency & Distance Metrics
+  const totalLitres = fuelList.reduce((sum, r) => sum + (Number(r.litres) || 0), 0);
+  const totalFuelCost = fuelList.reduce((sum, r) => sum + (Number(r.totalAmount) || 0), 0);
+  const totalOtherExpensesAllTime = expList.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const totalAllTimeExpenses = totalFuelCost + totalOtherExpensesAllTime;
+
+  const effResult = calculateWeightedFuelAverage(activeVehicleId);
+
+  const fuelCostPerKm = totalDistance > 0 && totalFuelCost > 0
+    ? (totalFuelCost / totalDistance).toFixed(1)
+    : '--';
+
+  const totalCostPerKm = totalDistance > 0 && totalAllTimeExpenses > 0
+    ? (totalAllTimeExpenses / totalDistance).toFixed(1)
+    : '--';
+
+  let dailyAvgKm = '--';
+  let monthlyAvgKm = '--';
+  if (fuelList.length > 1) {
+    const oldestDate = new Date(fuelList[fuelList.length - 1].date);
+    const newestDate = new Date(fuelList[0].date);
+    const diffDays = Math.max(1, Math.round((newestDate - oldestDate) / (1000 * 60 * 60 * 24)));
+    dailyAvgKm = (totalDistance / diffDays).toFixed(1) + ' km/day';
+    monthlyAvgKm = ((totalDistance / diffDays) * 30).toFixed(0) + ' km/mo';
+  }
+
+  // --- Populate Financial Overview Elements ---
+  const el = id => document.getElementById(id);
+
+  if (el('carOverviewEarnings')) el('carOverviewEarnings').innerText = `Rs. ${filterEarnings.toLocaleString()}`;
+  if (el('carOverviewRides')) el('carOverviewRides').innerText = `${filterRides} ride${filterRides === 1 ? '' : 's'}`;
+  if (el('carOverviewExpenses')) el('carOverviewExpenses').innerText = `Rs. ${filterTotalExpenses.toLocaleString()}`;
+  if (el('carOverviewFuel')) el('carOverviewFuel').innerText = `Fuel: Rs. ${filterFuelCost.toLocaleString()}`;
+
+  const profitEl = el('carOverviewProfit');
+  if (profitEl) {
+    profitEl.innerText = `Rs. ${filterProfit.toLocaleString()}`;
+    profitEl.style.color = filterProfit >= 0 ? '#34D399' : '#EF4444';
+  }
+  const marginLabel = el('carOverviewMargin');
+  if (marginLabel) {
+    const marginPct = filterEarnings > 0 ? Math.round((filterProfit / filterEarnings) * 100) : 0;
+    marginLabel.innerText = `Margin: ${marginPct}%`;
+  }
+
+  // Efficiency
+  if (el('carAvgEfficiency')) {
+    el('carAvgEfficiency').innerText = effResult.hasData ? `${effResult.avgKmPerL} km/L` : 'Insufficient Data';
+  }
+  if (el('carL100kmSub')) {
+    el('carL100kmSub').innerText = effResult.hasData
+      ? `${effResult.lPer100km} L / 100 km`
+      : 'Requires 2 full refills';
+  }
+  if (el('carTotalLitres')) el('carTotalLitres').innerText = `${totalLitres.toFixed(1)} L`;
+  if (el('carTotalFuelCost')) el('carTotalFuelCost').innerText = `Rs. ${totalFuelCost.toLocaleString()} Total`;
+
+  if (el('carFuelCostPerKm')) el('carFuelCostPerKm').innerText = fuelCostPerKm !== '--' ? `Rs. ${fuelCostPerKm} /km` : 'Rs. -- /km';
+  if (el('carTotalCostPerKm')) el('carTotalCostPerKm').innerText = totalCostPerKm !== '--' ? `Rs. ${totalCostPerKm} /km` : 'Rs. -- /km';
+
+  // Distance & Odometer
+  if (el('carLatestOdometer')) el('carLatestOdometer').innerText = currentOdo > 0 ? `${currentOdo.toLocaleString()} km` : '-- km';
+  if (el('carTotalDistance')) el('carTotalDistance').innerText = `${totalDistance.toLocaleString()} km`;
+  if (el('carAvgDailyKm')) el('carAvgDailyKm').innerText = dailyAvgKm;
+  if (el('carMonthlyAvgKm')) el('carMonthlyAvgKm').innerText = monthlyAvgKm;
+  if (el('carBestWorstAvg')) el('carBestWorstAvg').innerText = effResult.hasData ? `${effResult.bestAvg} / ${effResult.worstAvg} km/L` : '-- / --';
+
+  // Update Hero Odometer badge in header
+  if (el('heroCarOdoBadge')) {
+    el('heroCarOdoBadge').innerText = currentOdo > 0 ? `${currentOdo.toLocaleString()} km` : '0 km';
+  }
+
+  // Render Recent Activity on Dashboard
+  renderCarRecentActivity();
+
+  updateMaintenanceAlerts();
+}
+
+function renderCarRecentActivity() {
+  const container = document.getElementById('carRecentActivityList');
+  if (!container) return;
+
+  const activities = [];
+
+  carFuelRecords.forEach(r => {
+    if (!activeVehicleId || r.vehicleId === activeVehicleId) {
+      activities.push({
+        type: 'fuel',
+        title: `Petrol Refill (${r.litres}L)`,
+        amount: Number(r.totalAmount),
+        isExpense: true,
+        date: new Date(r.date),
+        icon: 'fa-gas-pump',
+        iconBg: 'bg-gold'
+      });
+    }
+  });
+
+  carEarningsRecords.forEach(r => {
+    if (!activeVehicleId || r.vehicleId === activeVehicleId) {
+      activities.push({
+        type: 'earning',
+        title: `${r.platform || 'Ride'} Earnings (${r.ridesCount || 1} rides)`,
+        amount: Number(r.netEarnings),
+        isExpense: false,
+        date: new Date(r.date),
+        icon: 'fa-money-bill-trend-up',
+        iconBg: 'bg-emerald'
+      });
+    }
+  });
+
+  carExpensesRecords.forEach(r => {
+    if (!activeVehicleId || r.vehicleId === activeVehicleId) {
+      activities.push({
+        type: 'expense',
+        title: `${r.category || 'Car Expense'}`,
+        amount: Number(r.amount),
+        isExpense: true,
+        date: new Date(r.date),
+        icon: 'fa-wrench',
+        iconBg: 'bg-purple'
+      });
+    }
+  });
+
+  activities.sort((a, b) => b.date - a.date);
+  const recent = activities.slice(0, 5);
+
+  if (recent.length === 0) {
+    container.innerHTML = '<div style="padding: 14px; font-size: 0.8rem; color: #94a3b8; text-align: center;">No activity recorded yet. Use the Quick Action buttons above to log fuel, earnings, or expenses!</div>';
+    return;
+  }
+
+  container.innerHTML = recent.map(act => {
+    const dStr = act.date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    const tStr = act.date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const sign = act.isExpense ? '−' : '+';
+    const sign = act.isExpense ? '-' : '+';
+    const color = act.isExpense ? '#F87171' : '#34D399';
+
+    return `
+      <div class="recent-act-row">
+        <div class="recent-act-left">
+          <div class="sheet-icon ${act.iconBg}" style="width: 32px; height: 32px; font-size: 0.85rem;">
+            <i class="fa-solid ${act.icon}"></i>
+          </div>
+          <div>
+            <strong style="font-size: 0.84rem; color: #f8fafc; display: block;">${escapeHtml(act.title)}</strong>
+            <span style="font-size: 0.7rem; color: #94a3b8;">${dStr} at ${tStr}</span>
+          </div>
+        </div>
+        <div class="recent-act-right">
+          <strong style="font-size: 0.88rem; color: ${color};">${sign} Rs. ${act.amount.toLocaleString()}</strong>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// --------------------------------------------------------------------------
+// 15. Reports & Analytics Master P&L Statement Engine
+// --------------------------------------------------------------------------
+function setCarAnalyticsRange(range) {
+  carAnalyticsRange = range;
+  const pills = document.querySelectorAll('.car-filter-pill');
+  pills.forEach(p => {
+    if (p.getAttribute('data-range') === range) {
+      p.classList.add('active');
+    } else {
+      p.classList.remove('active');
+    }
+  });
+  renderCarAnalytics();
+}
+
+function renderCarAnalytics() {
+  const now = new Date();
+  let startDate = new Date(0);
+  let endDate = new Date(8640000000000000);
+  let periodLabel = 'All Time';
+
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterdayStart = new Date(todayStart.getTime() - 86400000);
+
+  if (carAnalyticsRange === 'today') {
+    startDate = todayStart;
+    periodLabel = 'Today';
+  } else if (carAnalyticsRange === 'yesterday') {
+    startDate = yesterdayStart;
+    endDate = todayStart;
+    periodLabel = 'Yesterday';
+  } else if (carAnalyticsRange === 'this_week') {
+    const day = now.getDay();
+    const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+    startDate = new Date(now.getFullYear(), now.getMonth(), diff);
+    periodLabel = 'This Week';
+  } else if (carAnalyticsRange === 'this_month') {
+    startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    periodLabel = now.toLocaleString('default', { month: 'long', year: 'numeric' });
+  } else if (carAnalyticsRange === 'last_month') {
+    startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    endDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    periodLabel = startDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+  } else if (carAnalyticsRange === 'this_year') {
+    startDate = new Date(now.getFullYear(), 0, 1);
+    periodLabel = `Year ${now.getFullYear()}`;
+  }
+
+  const el = id => document.getElementById(id);
+  if (el('carPnlPeriodLabel')) el('carPnlPeriodLabel').innerText = `Period: ${periodLabel}`;
+
+  const filterByDate = (arr, dateField = 'date') => arr.filter(r => {
+    if (activeVehicleId && r.vehicleId !== activeVehicleId) return false;
+    if (!r[dateField]) return false;
+    const d = new Date(r[dateField]);
+    return d >= startDate && d <= endDate;
+  });
+
+  const fuelInRange = filterByDate(carFuelRecords);
+  const earnInRange = filterByDate(carEarningsRecords);
+  const expInRange = filterByDate(carExpensesRecords);
+
+  const grossFares = earnInRange.reduce((sum, r) => sum + (Number(r.grossEarnings) || 0), 0);
+  const commission = earnInRange.reduce((sum, r) => sum + (Number(r.commission) || 0), 0);
+  const tips = earnInRange.reduce((sum, r) => sum + (Number(r.tips) || 0), 0);
+  const totalNetEarnings = (grossFares + tips) - commission;
+  const totalRides = earnInRange.reduce((sum, r) => sum + (Number(r.ridesCount) || 1), 0);
+
+  const fuelCost = fuelInRange.reduce((sum, r) => sum + (Number(r.totalAmount) || 0), 0);
+  const maintCost = expInRange
+    .filter(r => ['Engine Oil', 'Oil Filter', 'Air Filter', 'Repairs', 'Spare Parts'].includes(r.category))
+    .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const otherExpenses = expInRange
+    .filter(r => !['Engine Oil', 'Oil Filter', 'Air Filter', 'Repairs', 'Spare Parts'].includes(r.category))
+    .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const totalExpenses = fuelCost + maintCost + otherExpenses;
+
+  const netProfit = totalNetEarnings - totalExpenses;
+
+  let rangeDistance = 0;
+  if (fuelInRange.length > 1) {
+    const odoSorted = [...fuelInRange].sort((a, b) => a.odometer - b.odometer);
+    rangeDistance = odoSorted[odoSorted.length - 1].odometer - odoSorted[0].odometer;
+  }
+
+  if (el('pnlGross')) el('pnlGross').innerText = `Rs. ${grossFares.toLocaleString()}`;
+  if (el('pnlCommission')) el('pnlCommission').innerText = `− Rs. ${commission.toLocaleString()}`;
+  if (el('pnlTips')) el('pnlTips').innerText = `+ Rs. ${tips.toLocaleString()}`;
+  if (el('pnlNetEarnings')) el('pnlNetEarnings').innerText = `Rs. ${totalNetEarnings.toLocaleString()}`;
+
+  if (el('pnlFuelCost')) el('pnlFuelCost').innerText = `Rs. ${fuelCost.toLocaleString()}`;
+  if (el('pnlMaintCost')) el('pnlMaintCost').innerText = `Rs. ${maintCost.toLocaleString()}`;
+  if (el('pnlOtherExpenses')) el('pnlOtherExpenses').innerText = `Rs. ${otherExpenses.toLocaleString()}`;
+  if (el('pnlTotalExpenses')) el('pnlTotalExpenses').innerText = `Rs. ${totalExpenses.toLocaleString()}`;
+
+  const netBadge = el('carPnlNetBadge');
+  const netValue = el('carPnlNetValue');
+  if (netValue) netValue.innerText = `Rs. ${netProfit.toLocaleString()}`;
+  if (netBadge) {
+    if (netProfit < 0) {
+      netBadge.classList.add('loss');
+    } else {
+      netBadge.classList.remove('loss');
+    }
+  }
+
+  if (el('pnlDistance')) el('pnlDistance').innerText = rangeDistance > 0 ? `${rangeDistance.toLocaleString()} km` : '--- km';
+  if (el('pnlEarnPerKm')) el('pnlEarnPerKm').innerText = rangeDistance > 0 ? `Rs. ${(totalNetEarnings / rangeDistance).toFixed(1)} /km` : 'Rs. -- /km';
+  if (el('pnlCostPerKm')) el('pnlCostPerKm').innerText = rangeDistance > 0 ? `Rs. ${(totalExpenses / rangeDistance).toFixed(1)} /km` : 'Rs. -- /km';
+  if (el('pnlProfitPerKm')) el('pnlProfitPerKm').innerText = rangeDistance > 0 ? `Rs. ${(netProfit / rangeDistance).toFixed(1)} /km` : 'Rs. -- /km';
+
+  renderPlatformBars(earnInRange, totalRides);
+  renderExpenseCategoryBars(fuelCost, expInRange, totalExpenses);
+}
+
+function renderPlatformBars(earnInRange, totalRides) {
+  const container = document.getElementById('platformBarsList');
+  const badge = document.getElementById('chartTotalRidesBadge');
+  if (badge) badge.innerText = `${totalRides} Total Rides`;
+  if (!container) return;
+
+  const platforms = {};
+  earnInRange.forEach(r => {
+    const p = r.platform || 'Other';
+    platforms[p] = (platforms[p] || 0) + (Number(r.netEarnings) || 0);
+  });
+
+  const totalRev = Object.values(platforms).reduce((a, b) => a + b, 0);
+
+  if (totalRev === 0) {
+    container.innerHTML = '<div style="padding: 10px; font-size: 0.78rem; color: #94a3b8; text-align: center;">No earnings in this period</div>';
+    return;
+  }
+
+  const colors = ['fill-emerald', 'fill-cyan', 'fill-gold', 'fill-purple', 'fill-rose'];
+  let colorIdx = 0;
+
+  container.innerHTML = Object.keys(platforms).map(p => {
+    const val = platforms[p];
+    const pct = Math.round((val / totalRev) * 100);
+    const color = colors[colorIdx % colors.length];
+    colorIdx++;
+
+    return `
+      <div class="chart-bar-item">
+        <div class="chart-bar-labels">
+          <span>${escapeHtml(p)} (${pct}%)</span>
+          <strong>Rs. ${val.toLocaleString()}</strong>
+        </div>
+        <div class="chart-bar-track">
+          <div class="chart-bar-fill ${color}" style="width: ${pct}%;"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderExpenseCategoryBars(fuelCost, expInRange, totalExpenses) {
+  const container = document.getElementById('expenseBarsList');
+  if (!container) return;
+
+  const categories = { 'Petrol / Fuel': fuelCost };
+  expInRange.forEach(r => {
+    const cat = r.category || 'Other';
+    categories[cat] = (categories[cat] || 0) + (Number(r.amount) || 0);
+  });
+
+  if (totalExpenses === 0) {
+    container.innerHTML = '<div style="padding: 10px; font-size: 0.78rem; color: #94a3b8; text-align: center;">No expenses in this period</div>';
+    return;
+  }
+
+  const colors = ['fill-gold', 'fill-purple', 'fill-cyan', 'fill-rose', 'fill-emerald'];
+  let colorIdx = 0;
+
+  container.innerHTML = Object.keys(categories).map(cat => {
+    const val = categories[cat];
+    if (val <= 0) return '';
+    const pct = Math.round((val / totalExpenses) * 100);
+    const color = colors[colorIdx % colors.length];
+    colorIdx++;
+
+    return `
+      <div class="chart-bar-item">
+        <div class="chart-bar-labels">
+          <span>${escapeHtml(cat)} (${pct}%)</span>
+          <strong>Rs. ${val.toLocaleString()}</strong>
+        </div>
+        <div class="chart-bar-track">
+          <div class="chart-bar-fill ${color}" style="width: ${pct}%;"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// --------------------------------------------------------------------------
+// 16. Export Car Records to CSV Report
+// --------------------------------------------------------------------------
+function exportCarAnalyticsCSV() {
+  if (!currentUser) return;
+
+  const vehicleName = activeVehicle ? (activeVehicle.name || activeVehicle.model) : 'All_Vehicles';
+  const fileName = `SmartFlow_Car_Report_${vehicleName.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
+
+  let csv = "=== SMARTFLOW CAR EXPENSE & RIDES REPORT ===\r\n";
+  csv += `Vehicle: ${activeVehicle ? `${activeVehicle.year} ${activeVehicle.make} ${activeVehicle.model} (${activeVehicle.regNumber || 'No Reg'})` : 'All'}\r\n`;
+  csv += `Export Date: ${new Date().toLocaleString()}\r\n\r\n`;
+
+  // 1. Fuel Refills Section
+  csv += "--- 1. PETROL REFILL LOG ---\r\n";
+  csv += "Date,Litres,Price_Per_Litre_PKR,Total_Amount_PKR,Odometer_km,Full_Tank,Station,Notes\r\n";
+  carFuelRecords.forEach(r => {
+    csv += `"${r.date}","${r.litres}","${r.pricePerLitre || ''}","${r.totalAmount}","${r.odometer}","${r.isFullTank ? 'YES' : 'NO'}","${(r.station || '').replace(/"/g, '""')}","${(r.notes || '').replace(/"/g, '""')}"\r\n`;
+  });
+  csv += "\r\n";
+
+  // 2. Ride Earnings Section
+  csv += "--- 2. RIDE-HAILING EARNINGS LOG ---\r\n";
+  csv += "Date,Platform,Rides_Count,Gross_Earnings_PKR,Commission_PKR,Tips_PKR,Net_Earnings_PKR,Payment_Method,Notes\r\n";
+  carEarningsRecords.forEach(r => {
+    csv += `"${r.date}","${r.platform}","${r.ridesCount || 1}","${r.grossEarnings}","${r.commission || 0}","${r.tips || 0}","${r.netEarnings}","${r.paymentMethod || ''}","${(r.notes || '').replace(/"/g, '""')}"\r\n`;
+  });
+  csv += "\r\n";
+
+  // 3. Car Expenses Section
+  csv += "--- 3. VEHICLE UPKEEP & EXPENSES LOG ---\r\n";
+  csv += "Date,Category,Amount_PKR,Odometer_km,Notes\r\n";
+  carExpensesRecords.forEach(r => {
+    csv += `"${r.date}","${r.category}","${r.amount}","${r.odometer || ''}","${(r.notes || '').replace(/"/g, '""')}"\r\n`;
+  });
+  csv += "\r\n";
+
+  // 4. Maintenance Service History
+  csv += "--- 4. MAINTENANCE SERVICE LOG ---\r\n";
+  csv += "Service_Date,Category,Cost_PKR,Service_Odometer_km,Next_Due_Odometer_km,Notes\r\n";
+  carMaintenanceRecords.forEach(r => {
+    csv += `"${r.serviceDate}","${r.category}","${r.cost || 0}","${r.serviceOdometer}","${r.nextServiceOdometer || ''}","${(r.notes || '').replace(/"/g, '""')}"\r\n`;
+  });
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', fileName);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+
+  showToast("CSV report exported successfully!", "success");
+}

@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    SMARTFLOW MODERN DESIGN SYSTEM (Dark & Light Glassmorphic Theme)
    ========================================================================== */
 
@@ -6436,7 +6436,8 @@ body.app-mode {
 }
 
 /* App Native Container: Fits exactly within available mobile/screen viewport */
-#appSection.app-native-container {
+#appSection.app-native-container,
+#carAppSection.app-native-container {
   height: 100dvh;
   max-height: 100vh;
   width: 100%;
@@ -6452,7 +6453,8 @@ body.app-mode {
 }
 
 @media (min-width: 961px) {
-  #appSection.app-native-container {
+  #appSection.app-native-container,
+  #carAppSection.app-native-container {
     height: calc(100vh - 32px);
     max-height: 940px;
     margin: 16px auto;
@@ -7371,4 +7373,1587 @@ body.app-mode {
   background: #F1F5F9 !important;
   border: 1px solid #E2E8F0 !important;
   color: #475569 !important;
+}
+
+
+/* ========================================================================== */
+/* EXECUTIVE CAR TRACKING SUITE - ISOLATED NEO-FINTECH THEME                 */
+/* ========================================================================== */
+
+/* 1. Account Type Selection (Signup Form) */
+.account-type-intro {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+.account-type-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+@media (max-width: 580px) {
+  .account-type-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.account-type-card {
+  background: rgba(15, 23, 42, 0.7);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 14px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  position: relative;
+  user-select: none;
+}
+.account-type-card:hover {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(15, 23, 42, 0.9);
+  transform: translateY(-2px);
+}
+.account-type-card.active {
+  border-color: #10B981;
+  background: rgba(16, 185, 129, 0.08);
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.2);
+}
+.account-type-card#accTypeCarCard.active {
+  border-color: #38BDF8;
+  background: rgba(56, 189, 248, 0.08);
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.2);
+}
+.acc-type-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.acc-type-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+}
+.acc-type-icon.icon-emerald {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34D399;
+}
+.acc-type-icon.icon-cyan {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38BDF8;
+}
+.acc-type-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #34D399;
+  background: rgba(16, 185, 129, 0.15);
+  padding: 3px 8px;
+  border-radius: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+#accTypeCarCard .acc-type-badge {
+  color: #38BDF8;
+  background: rgba(56, 189, 248, 0.15);
+}
+.account-type-card h4 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin-bottom: 6px;
+}
+.account-type-card p {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  line-height: 1.35;
+  margin: 0;
+}
+
+/* 2. Top Bar Mode Switcher Pill & Vehicle Selector */
+.btn-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.15), rgba(16, 185, 129, 0.15));
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #38BDF8;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+.btn-mode-pill:hover {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(16, 185, 129, 0.25));
+  border-color: #38BDF8;
+  transform: translateY(-1px);
+}
+.btn-mode-normal-pill {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.15), rgba(245, 158, 11, 0.15));
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #34D399;
+}
+.btn-mode-normal-pill:hover {
+  border-color: #10B981;
+}
+
+.car-emblem-badge {
+  background: linear-gradient(135deg, #0284C7, #0369A1);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  box-shadow: 0 0 15px rgba(2, 132, 199, 0.4);
+}
+.car-status-pill {
+  border-color: rgba(56, 189, 248, 0.3) !important;
+  color: #38BDF8 !important;
+}
+.car-dot {
+  background: #38BDF8 !important;
+  box-shadow: 0 0 8px #38BDF8 !important;
+}
+
+/* Vehicle Switcher Dropdown in Header */
+.vehicle-selector-wrapper {
+  position: relative;
+  display: inline-block;
+}
+.btn-vehicle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #f8fafc;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  max-width: 170px;
+}
+.btn-vehicle-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.btn-vehicle-pill:hover {
+  border-color: #38BDF8;
+  background: rgba(15, 23, 42, 0.95);
+}
+.pill-arrow {
+  font-size: 0.7rem;
+  opacity: 0.7;
+}
+
+.vehicle-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 250px;
+  background: #0f172a;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 14px;
+  padding: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+  z-index: 1000;
+  backdrop-filter: blur(16px);
+}
+.vehicle-dropdown-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+.btn-add-vehicle-sm {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38BDF8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+.vehicle-list-group {
+  max-height: 220px;
+  overflow-y: auto;
+  padding-top: 6px;
+}
+.vehicle-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin-bottom: 4px;
+}
+.vehicle-item-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.vehicle-item-row.active {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+.vehicle-item-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #f8fafc;
+}
+.vehicle-item-sub {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+/* 3. Hero Vehicle Banner on Dashboard */
+.car-vehicle-hero-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.8));
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 18px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+  position: relative;
+  overflow: hidden;
+}
+.car-vehicle-hero-banner::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  right: -20%;
+  width: 250px;
+  height: 250px;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.1), transparent 70%);
+  pointer-events: none;
+}
+.hero-car-info {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.hero-car-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(16, 185, 129, 0.2));
+  border: 1.5px solid rgba(56, 189, 248, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  color: #38BDF8;
+}
+.hero-car-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hero-car-title-row h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0;
+}
+.car-reg-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #38BDF8;
+  background: rgba(56, 189, 248, 0.15);
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+.hero-car-sub {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  margin: 4px 0 0 0;
+}
+.btn-hero-manage {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #f8fafc;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.btn-hero-manage:hover {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: #38BDF8;
+  color: #38BDF8;
+}
+
+/* 4. Quick Action Buttons Bar */
+.car-quick-actions-bar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+@media (max-width: 600px) {
+  .car-quick-actions-bar {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+}
+.car-quick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 12px 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+.car-quick-btn:hover {
+  transform: translateY(-2px);
+  background: rgba(15, 23, 42, 0.95);
+}
+.car-quick-btn span {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  text-align: center;
+}
+.car-action-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+}
+.btn-action-fuel .car-action-icon {
+  background: rgba(245, 158, 11, 0.15);
+  color: #F59E0B;
+}
+.btn-action-scan .car-action-icon {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38BDF8;
+}
+.btn-action-earn .car-action-icon {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10B981;
+}
+.btn-action-expense .car-action-icon {
+  background: rgba(168, 85, 247, 0.15);
+  color: #A855F7;
+}
+.btn-action-maint .car-action-icon {
+  background: rgba(2, 132, 199, 0.15);
+  color: #0284C7;
+}
+
+/* 5. Car Section Headers & KPI Grids */
+.car-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0 10px 0;
+}
+.section-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.section-title-wrap h3 {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.section-time-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 3px 10px;
+  border-radius: 20px;
+}
+.btn-header-action {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #38BDF8;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  padding: 4px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.car-kpi-grid {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.car-kpi-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.car-kpi-grid-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+@media (max-width: 768px) {
+  .car-kpi-grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .car-kpi-grid-4 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.car-kpi-card {
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
+  position: relative;
+  overflow: hidden;
+}
+.car-kpi-icon-wrap {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+.card-earn-bg .car-kpi-icon-wrap {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10B981;
+}
+.card-exp-bg .car-kpi-icon-wrap {
+  background: rgba(239, 68, 68, 0.15);
+  color: #EF4444;
+}
+.card-profit-bg .car-kpi-icon-wrap {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38BDF8;
+}
+.card-gold-bg .car-kpi-icon-wrap {
+  background: rgba(245, 158, 11, 0.15);
+  color: #F59E0B;
+}
+.card-cyan-bg .car-kpi-icon-wrap {
+  background: rgba(6, 182, 212, 0.15);
+  color: #06B6D4;
+}
+.card-purple-bg .car-kpi-icon-wrap {
+  background: rgba(168, 85, 247, 0.15);
+  color: #A855F7;
+}
+.card-blue-bg .car-kpi-icon-wrap {
+  background: rgba(59, 130, 246, 0.15);
+  color: #3B82F6;
+}
+.card-neutral-bg .car-kpi-icon-wrap {
+  background: rgba(148, 163, 184, 0.15);
+  color: #94A3B8;
+}
+
+.car-kpi-content {
+  flex: 1;
+  min-width: 0;
+}
+.car-kpi-label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.car-kpi-content h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin: 0 0 2px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.car-kpi-sub {
+  display: block;
+  font-size: 0.72rem;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 6. Car Alert Container */
+.car-alert-container {
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+}
+.car-alert-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.car-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: #F59E0B;
+}
+.car-alert-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #F59E0B;
+  background: rgba(245, 158, 11, 0.2);
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+.car-alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.car-alert-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: #e2e8f0;
+  padding: 4px 0;
+}
+.car-alert-item strong {
+  color: #F59E0B;
+}
+
+/* 7. Car Card, Forms & 3-Way Auto Math */
+.car-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.car-pane-header h3 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin: 0 0 4px 0;
+}
+.car-pane-header p {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  margin: 0;
+}
+.btn-pane-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #e2e8f0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.car-card {
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 20px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+.car-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 12px;
+}
+.card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.card-title-wrap h4 {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin: 0;
+}
+.card-header-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.car-styled-form .form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.car-styled-form .form-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+@media (max-width: 600px) {
+  .car-styled-form .form-grid-2,
+  .car-styled-form .form-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.math-3way-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px dashed rgba(56, 189, 248, 0.3);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  font-size: 0.78rem;
+  color: #38BDF8;
+}
+
+.input-with-action-wrapper {
+  display: flex;
+  gap: 6px;
+}
+.input-with-action-wrapper input {
+  flex: 1;
+}
+.btn-input-scan {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(16, 185, 129, 0.2));
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 10px;
+  color: #38BDF8;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+.btn-input-scan:hover {
+  border-color: #38BDF8;
+  background: rgba(56, 189, 248, 0.3);
+}
+
+.toggle-switch-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  user-select: none;
+  padding-top: 18px;
+}
+.toggle-switch-label input {
+  display: none;
+}
+.toggle-slider {
+  width: 44px;
+  height: 24px;
+  background: #334155;
+  border-radius: 20px;
+  position: relative;
+  transition: all 0.25s ease;
+  flex-shrink: 0;
+}
+.toggle-slider::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  background: #ffffff;
+  border-radius: 50%;
+  transition: all 0.25s ease;
+}
+.toggle-switch-label input:checked + .toggle-slider {
+  background: #10B981;
+}
+.toggle-switch-label input:checked + .toggle-slider::after {
+  transform: translateX(18px);
+}
+.toggle-text-wrap {
+  display: flex;
+  flex-direction: column;
+}
+.toggle-text-wrap strong {
+  font-size: 0.88rem;
+  color: #f8fafc;
+}
+.toggle-text-wrap .toggle-sub {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.earnings-math-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+@media (max-width: 768px) {
+  .earnings-math-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.net-calc-highlight input {
+  border-color: #10B981 !important;
+  color: #34D399 !important;
+  font-weight: 700 !important;
+  background: rgba(16, 185, 129, 0.08) !important;
+}
+
+.btn-car-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #0284C7, #0369A1);
+  border: none;
+  border-radius: 12px;
+  padding: 12px 20px;
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 15px rgba(2, 132, 199, 0.3);
+}
+.btn-car-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(2, 132, 199, 0.5);
+}
+.btn-car-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  padding: 12px 18px;
+  color: #cbd5e1;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 8. Car Tables & Lists */
+.car-styled-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.car-styled-table th {
+  background: rgba(15, 23, 42, 0.9);
+  color: #94a3b8;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.5px;
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.car-styled-table td {
+  padding: 10px 12px;
+  color: #e2e8f0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.car-styled-table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.table-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.badge-full-tank {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34D399;
+}
+.badge-partial-tank {
+  background: rgba(245, 158, 11, 0.15);
+  color: #F59E0B;
+}
+.badge-platform {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38BDF8;
+}
+
+/* 9. Profit & Loss Master Statement Card */
+.car-pnl-master-card {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.85));
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 18px;
+  padding: 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.pnl-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+}
+.pnl-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pnl-title-wrap h4 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0;
+}
+.pnl-title-wrap p {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  margin: 2px 0 0 0;
+}
+.pnl-net-badge {
+  text-align: right;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  padding: 6px 14px;
+  border-radius: 12px;
+}
+.pnl-net-badge.loss {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.3);
+}
+.net-caption {
+  display: block;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.pnl-net-badge strong {
+  font-size: 1.25rem;
+  color: #34D399;
+}
+.pnl-net-badge.loss strong {
+  color: #EF4444;
+}
+
+.pnl-breakdown-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-bottom: 16px;
+}
+@media (max-width: 600px) {
+  .pnl-breakdown-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.pnl-col h5 {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin: 0 0 10px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pnl-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: #94a3b8;
+  padding: 5px 0;
+}
+.pnl-row strong {
+  color: #f8fafc;
+}
+.pnl-subtotal-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #f8fafc;
+  padding: 8px 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+  margin-top: 6px;
+}
+
+.pnl-unit-metrics-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  padding: 12px;
+}
+@media (max-width: 768px) {
+  .pnl-unit-metrics-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.unit-metric {
+  text-align: center;
+}
+.unit-label {
+  display: block;
+  font-size: 0.7rem;
+  color: #94a3b8;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+.unit-metric strong {
+  font-size: 0.95rem;
+  color: #ffffff;
+}
+.highlight-metric strong {
+  color: #38BDF8;
+}
+
+/* 10. Analytics Charts & Progress Bars */
+.analytics-charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+@media (max-width: 768px) {
+  .analytics-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.platform-bars-list,
+.expense-bars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chart-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chart-bar-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+.chart-bar-labels strong {
+  color: #f8fafc;
+}
+.chart-bar-track {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.chart-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.4s ease;
+}
+.fill-emerald { background: #10B981; }
+.fill-cyan { background: #38BDF8; }
+.fill-gold { background: #F59E0B; }
+.fill-purple { background: #A855F7; }
+.fill-rose { background: #F43F5E; }
+
+/* 11. Odometer OCR Scanner Modal */
+.ocr-scanner-modal-card {
+  max-width: 500px !important;
+}
+.ocr-safety-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 0.78rem;
+  color: #f8fafc;
+  line-height: 1.35;
+}
+.ocr-viewport {
+  background: #090d16;
+  border: 1.5px dashed rgba(56, 189, 248, 0.35);
+  border-radius: 14px;
+  padding: 20px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.ocr-big-icon {
+  font-size: 2.5rem;
+  color: #38BDF8;
+  margin-bottom: 10px;
+}
+.ocr-placeholder p {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  margin-bottom: 14px;
+}
+.ocr-action-buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.btn-ocr-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.btn-ocr-camera {
+  background: linear-gradient(135deg, #0284C7, #0369A1);
+  color: #ffffff;
+}
+.btn-ocr-gallery {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #e2e8f0;
+}
+
+.ocr-preview-container {
+  position: relative;
+  max-height: 240px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.ocr-preview-image {
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  display: block;
+}
+.ocr-scan-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: #38BDF8;
+  box-shadow: 0 0 12px #38BDF8;
+  animation: scanLaser 1.8s infinite ease-in-out;
+}
+@keyframes scanLaser {
+  0% { top: 0%; opacity: 0.8; }
+  50% { top: 96%; opacity: 1; }
+  100% { top: 0%; opacity: 0.8; }
+}
+
+.ocr-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+  font-size: 0.82rem;
+  color: #38BDF8;
+  margin-bottom: 12px;
+}
+
+.ocr-confirmation-box {
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.ocr-confirm-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  color: #34D399;
+  margin-bottom: 4px;
+}
+.ocr-confirm-desc {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  margin-bottom: 12px;
+}
+.ocr-result-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.ocr-result-input {
+  flex: 1;
+  font-size: 1.4rem !important;
+  font-weight: 700 !important;
+  text-align: center;
+  color: #10B981 !important;
+  border-color: #10B981 !important;
+}
+.ocr-unit-tag {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.ocr-warning-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.75rem;
+  color: #F87171;
+  margin-bottom: 12px;
+}
+.ocr-confirm-actions {
+  display: flex;
+  gap: 10px;
+}
+.ocr-manual-fallback-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: #64748b;
+  text-align: left;
+  line-height: 1.35;
+}
+
+/* 12. Quick Action Sheet Modal */
+.quick-sheet-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+}
+.quick-sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: left;
+}
+.quick-sheet-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(56, 189, 248, 0.3);
+  transform: translateX(3px);
+}
+.sheet-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+.sheet-icon.bg-gold { background: rgba(245, 158, 11, 0.15); color: #F59E0B; }
+.sheet-icon.bg-cyan { background: rgba(56, 189, 248, 0.15); color: #38BDF8; }
+.sheet-icon.bg-emerald { background: rgba(16, 185, 129, 0.15); color: #10B981; }
+.sheet-icon.bg-purple { background: rgba(168, 85, 247, 0.15); color: #A855F7; }
+.sheet-icon.bg-blue { background: rgba(59, 130, 246, 0.15); color: #3B82F6; }
+.quick-sheet-item strong {
+  display: block;
+  font-size: 0.88rem;
+  color: #f8fafc;
+}
+.quick-sheet-item span {
+  display: block;
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+/* 13. Light Theme Adaptations for Car Mode */
+[data-theme="light"] .car-kpi-card,
+[data-theme="light"] .car-card,
+[data-theme="light"] .car-vehicle-hero-banner,
+[data-theme="light"] .car-quick-btn {
+  background: #ffffff !important;
+  border-color: #E2E8F0 !important;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06) !important;
+}
+[data-theme="light"] .hero-car-title-row h3,
+[data-theme="light"] .car-kpi-content h3,
+[data-theme="light"] .card-title-wrap h4,
+[data-theme="light"] .car-styled-table td,
+[data-theme="light"] .quick-sheet-item strong,
+[data-theme="light"] .pnl-row strong,
+[data-theme="light"] .pnl-subtotal-row {
+  color: #0F172A !important;
+}
+[data-theme="light"] .car-styled-table th {
+  background: #F8FAFC !important;
+  color: #64748B !important;
+}
+[data-theme="light"] .car-quick-btn span,
+[data-theme="light"] .car-kpi-label,
+[data-theme="light"] .pnl-row,
+[data-theme="light"] .hero-car-sub {
+  color: #64748B !important;
+}
+[data-theme="light"] .car-pnl-master-card {
+  background: #ffffff !important;
+  border-color: #BAE6FD !important;
+}
+
+/* ==========================================================================
+   CAR MODE POLISHED OVERVIEW, ACTIVITY STREAM & MOBILE OPTIMIZATIONS
+   ========================================================================== */
+
+/* Car Odometer Pill in Hero Header */
+.car-odo-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+  color: #38BDF8 !important;
+  border: 1px solid rgba(56, 189, 248, 0.3) !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  padding: 2px 8px !important;
+  border-radius: 12px !important;
+  letter-spacing: 0.3px !important;
+}
+[data-theme="light"] .car-odo-badge {
+  background: #E0F2FE !important;
+  color: #0369A1 !important;
+  border-color: #BAE6FD !important;
+}
+
+/* Financial Overview Card */
+.car-overview-card {
+  background: rgba(15, 23, 42, 0.75) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px !important;
+  padding: 14px 16px !important;
+  margin-bottom: 14px !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25) !important;
+}
+[data-theme="light"] .car-overview-card {
+  background: #ffffff !important;
+  border-color: #E2E8F0 !important;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05) !important;
+}
+
+.overview-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 12px !important;
+  padding-bottom: 8px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+[data-theme="light"] .overview-header {
+  border-bottom-color: #F1F5F9 !important;
+}
+
+.overview-title-wrap {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font-size: 0.88rem !important;
+  font-weight: 700 !important;
+  color: #F8FAFC !important;
+}
+[data-theme="light"] .overview-title-wrap {
+  color: #0F172A !important;
+}
+
+.overview-filter-pills {
+  display: flex !important;
+  align-items: center !important;
+  background: rgba(0, 0, 0, 0.25) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 20px !important;
+  padding: 2px !important;
+  gap: 2px !important;
+}
+[data-theme="light"] .overview-filter-pills {
+  background: #F1F5F9 !important;
+  border-color: #E2E8F0 !important;
+}
+
+.overview-pill {
+  border: none !important;
+  background: transparent !important;
+  color: #94A3B8 !important;
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  padding: 4px 10px !important;
+  border-radius: 16px !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+.overview-pill.active {
+  background: #0284C7 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35) !important;
+}
+[data-theme="light"] .overview-pill.active {
+  background: #0284C7 !important;
+  color: #FFFFFF !important;
+}
+
+.overview-metrics-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 10px !important;
+}
+
+.overview-metric-cell {
+  background: rgba(255, 255, 255, 0.02) !important;
+  border: 1px solid rgba(255, 255, 255, 0.04) !important;
+  border-radius: 12px !important;
+  padding: 10px 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+}
+[data-theme="light"] .overview-metric-cell {
+  background: #F8FAFC !important;
+  border-color: #E2E8F0 !important;
+}
+
+.overview-metric-cell.highlight {
+  background: rgba(16, 185, 129, 0.08) !important;
+  border-color: rgba(16, 185, 129, 0.2) !important;
+}
+[data-theme="light"] .overview-metric-cell.highlight {
+  background: #ECFDF5 !important;
+  border-color: #A7F3D0 !important;
+}
+
+.overview-metric-label {
+  font-size: 0.68rem !important;
+  font-weight: 600 !important;
+  color: #94A3B8 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.4px !important;
+  margin-bottom: 2px !important;
+}
+[data-theme="light"] .overview-metric-label {
+  color: #64748B !important;
+}
+
+.overview-metric-cell h3 {
+  font-size: 1.05rem !important;
+  font-weight: 800 !important;
+  margin: 0 !important;
+  line-height: 1.2 !important;
+}
+
+.overview-metric-sub {
+  font-size: 0.68rem !important;
+  color: #64748B !important;
+  margin-top: 2px !important;
+}
+[data-theme="light"] .overview-metric-sub {
+  color: #94A3B8 !important;
+}
+
+/* Recent Fleet Activity Card */
+.car-recent-activity-card {
+  background: rgba(15, 23, 42, 0.75) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px !important;
+  padding: 14px 16px !important;
+  margin-top: 14px !important;
+  margin-bottom: 16px !important;
+}
+[data-theme="light"] .car-recent-activity-card {
+  background: #ffffff !important;
+  border-color: #E2E8F0 !important;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05) !important;
+}
+
+.recent-act-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.recent-act-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 8px 10px !important;
+  background: rgba(255, 255, 255, 0.02) !important;
+  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  border-radius: 10px !important;
+  transition: background 0.15s ease !important;
+}
+.recent-act-row:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+[data-theme="light"] .recent-act-row {
+  background: #F8FAFC !important;
+  border-color: #F1F5F9 !important;
+}
+[data-theme="light"] .recent-act-row:hover {
+  background: #F1F5F9 !important;
+}
+
+.recent-act-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+.recent-act-right {
+  text-align: right !important;
+  white-space: nowrap !important;
+}
+
+/* Mobile high-density layout tweaks */
+@media (max-width: 640px) {
+  .overview-metrics-grid {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+  .overview-metric-cell {
+    padding: 8px 10px !important;
+  }
+  .overview-metric-cell h3 {
+    font-size: 1.15rem !important;
+  }
+  .car-quick-actions-bar {
+    grid-template-columns: repeat(5, 1fr) !important;
+    gap: 6px !important;
+  }
+  .car-quick-btn {
+    padding: 8px 4px !important;
+    min-height: 60px !important;
+  }
+  .car-quick-btn .car-action-icon {
+    width: 32px !important;
+    height: 32px !important;
+    font-size: 0.9rem !important;
+  }
+  .car-quick-btn span {
+    font-size: 0.62rem !important;
+  }
+  .car-kpi-grid-4 {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 8px !important;
+  }
+  .car-kpi-card {
+    padding: 10px 12px !important;
+  }
+  .car-kpi-content h3 {
+    font-size: 0.95rem !important;
+  }
+  .car-kpi-label {
+    font-size: 0.65rem !important;
+  }
+  .car-kpi-sub {
+    font-size: 0.62rem !important;
+  }
+}
+
+/* Accessible hidden input pattern for universal iOS Safari and Android camera support */
+.visually-hidden,
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  opacity: 0 !important;
+}
+
+.btn-ocr-action {
+  cursor: pointer !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  touch-action: manipulation !important;
 }

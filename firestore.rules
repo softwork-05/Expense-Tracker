@@ -46,6 +46,34 @@ service cloud.firestore {
         // User sirf apne fixed rules read/write kar sakta hai
         allow read, write: if isOwner(userId) || isAdmin();
       }
+
+      // Vehicles Subcollection (users/{userId}/vehicles/{vehicleId})
+      match /vehicles/{vehicleId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      // Car Fuel Refills Subcollection (users/{userId}/car_fuel/{fuelId})
+      match /car_fuel/{fuelId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      // Car Ride Earnings Subcollection (users/{userId}/car_earnings/{earnId})
+      match /car_earnings/{earnId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      // Car Dedicated Expenses Subcollection (users/{userId}/car_expenses/{expId})
+      match /car_expenses/{expId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      // Car Maintenance & Reminders Subcollections
+      match /car_maintenance/{maintId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+      match /car_reminders/{remId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
     }
 
     // =========================================================================
