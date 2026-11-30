@@ -6296,8 +6296,11 @@ button:hover::after,
    NATIVE APP-STYLE BOTTOM NAVIGATION & SCROLL-FREE VIEWPORT (v7.2)
    ========================================================================== */
 
-/* Full Viewport Lock to Prevent Double / Window Scrolling */
-html, body {
+/* ==========================================================================
+   VIEWPORT MANAGEMENT, ANTI-FLICKER & AUTH DISPLAY ISOLATION
+   ========================================================================== */
+
+html {
   height: 100%;
   margin: 0;
   padding: 0;
@@ -6305,30 +6308,157 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* App Native Container: Fits exactly within available mobile/screen viewport */
-#appSection.app-native-container {
+body {
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* STRICT ISOLATION RULES: Hidden elements must NEVER be displayed */
+.is-hidden,
+#appSection.is-hidden,
+#authSection.is-hidden,
+#appSection[style*="display: none"],
+#appSection[style*="display:none"],
+#authSection[style*="display: none"],
+#authSection[style*="display:none"] {
+  display: none !important;
+}
+
+/* Auth Mode: Perfectly center login/signup card with zero nested scrollbars */
+body.auth-mode {
+  min-height: 100dvh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  padding: 20px 16px !important;
+  box-sizing: border-box !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+body.auth-mode #authSection {
+  margin: auto !important;
+  width: 100% !important;
+  max-width: 440px !important;
+  padding: 32px 26px !important;
+  border-radius: 20px !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+}
+
+@media (max-width: 480px) {
+  body.auth-mode {
+    padding: 12px 10px !important;
+  }
+  body.auth-mode #authSection {
+    padding: 24px 16px !important;
+  }
+}
+
+/* App Mode: Fixed screen lock, internal pane scrolling only */
+body.app-mode {
   height: 100dvh !important;
   max-height: 100vh !important;
-  width: 100% !important;
-  max-width: 960px !important;
-  margin: 0 auto !important;
+  overflow: hidden !important;
+  margin: 0 !important;
   padding: 0 !important;
   display: flex !important;
   flex-direction: column !important;
-  overflow: hidden !important;
-  box-sizing: border-box !important;
-  position: relative !important;
-  border-radius: 0 !important;
+}
+
+/* Centered Authentication Loading Screen (Anti-Flicker on Page Load) */
+.auth-init-loader {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 999999 !important;
+  background: #080B11 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  backdrop-filter: blur(24px) !important;
+  transition: opacity 0.28s ease, visibility 0.28s ease !important;
+}
+
+.auth-init-loader.is-hidden {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.auth-loader-content {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 16px !important;
+  text-align: center !important;
+}
+
+.auth-loader-spinner {
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 50% !important;
+  border: 3.5px solid rgba(56, 189, 248, 0.15) !important;
+  border-top-color: #38BDF8 !important;
+  border-right-color: #10B981 !important;
+  animation: authLoaderSpin 0.85s linear infinite !important;
+}
+
+@keyframes authLoaderSpin {
+  to { transform: rotate(360deg); }
+}
+
+.auth-loader-brand {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+.auth-loader-title {
+  font-family: var(--neo-font-sans, sans-serif) !important;
+  font-size: 1.25rem !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.4px !important;
+  background: linear-gradient(135deg, #FFFFFF 20%, #38BDF8 65%, #10B981 100%) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+.auth-loader-subtitle {
+  font-size: 0.76rem !important;
+  color: #64748B !important;
+  letter-spacing: 0.3px !important;
+}
+
+/* App Native Container: Fits exactly within available mobile/screen viewport */
+#appSection.app-native-container {
+  height: 100dvh;
+  max-height: 100vh;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  position: relative;
+  border-radius: 0;
 }
 
 @media (min-width: 961px) {
   #appSection.app-native-container {
-    height: calc(100vh - 32px) !important;
-    max-height: 940px !important;
-    margin: 16px auto !important;
-    border-radius: 24px !important;
-    border: 1px solid var(--border-color) !important;
-    box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8) !important;
+    height: calc(100vh - 32px);
+    max-height: 940px;
+    margin: 16px auto;
+    border-radius: 24px;
+    border: 1px solid var(--border-color);
+    box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8);
   }
 }
 

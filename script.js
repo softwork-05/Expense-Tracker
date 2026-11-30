@@ -1618,6 +1618,67 @@ async function promptEditMyDisplayName() {
 window.promptEditMyDisplayName = promptEditMyDisplayName;
 
 // ==========================================================================
+// Centralized Atomic Authentication State & Layout Controller
+// ==========================================================================
+function setAppState(isLoggedIn) {
+  const authSection = document.getElementById('authSection');
+  const appSection = document.getElementById('appSection');
+  const initLoader = document.getElementById('authInitLoader');
+
+  // Dismiss anti-flicker loading indicator
+  if (initLoader) {
+    initLoader.classList.add('is-hidden');
+    setTimeout(() => {
+      initLoader.style.display = 'none';
+    }, 280);
+  }
+
+  if (isLoggedIn) {
+    document.body.classList.remove('auth-mode');
+    document.body.classList.add('app-mode');
+
+    // 1. Completely hide and isolate authSection
+    if (authSection) {
+      authSection.style.display = 'none';
+      authSection.classList.add('is-hidden');
+    }
+
+    // 2. Display ONLY the authenticated dashboard
+    if (appSection) {
+      appSection.style.display = 'flex';
+      appSection.classList.remove('is-hidden');
+    }
+  } else {
+    document.body.classList.remove('app-mode');
+    document.body.classList.add('auth-mode');
+
+    // 1. Completely hide and isolate appSection
+    if (appSection) {
+      appSection.style.display = 'none';
+      appSection.classList.add('is-hidden');
+    }
+
+    // 2. Display ONLY the login screen
+    if (authSection) {
+      authSection.style.display = 'block';
+      authSection.classList.remove('is-hidden');
+    }
+  }
+}
+
+// Fallback safety: Ensure loader is dismissed within 2.5s if network / firebase stalls
+setTimeout(() => {
+  const initLoader = document.getElementById('authInitLoader');
+  if (initLoader && !initLoader.classList.contains('is-hidden')) {
+    initLoader.classList.add('is-hidden');
+    setTimeout(() => { initLoader.style.display = 'none'; }, 280);
+    if (!currentUser) {
+      setAppState(false);
+    }
+  }
+}, 2500);
+
+// ==========================================================================
 // Auth State Observer
 // ==========================================================================
 auth.onAuthStateChanged(user => {
@@ -1643,8 +1704,7 @@ auth.onAuthStateChanged(user => {
       currentUser = null;
       detachFirestoreListeners();
       removeSessionFlag('smartflow_session_active');
-      authSection.style.display = 'block';
-      appSection.style.display = 'none';
+      setAppState(false);
       showEmailVerifyModal(user.email);
       auth.signOut().catch(() => {});
       return;
@@ -1652,8 +1712,7 @@ auth.onAuthStateChanged(user => {
 
     setSessionFlag('smartflow_session_active', 'true');
     currentUser = user;
-    authSection.style.display = 'none';
-    appSection.style.display = 'block';
+    setAppState(true);
 
     const emailDisplay = user.email || 'User';
     const nameTagEl = document.getElementById('userDisplayNameTag');
@@ -1754,8 +1813,7 @@ auth.onAuthStateChanged(user => {
     detachFirestoreListeners();
     currentTransactions = [];
     activeRecurringRules = [];
-    authSection.style.display = 'block';
-    appSection.style.display = 'none';
+    setAppState(false);
     if (emailVerifyNotice) emailVerifyNotice.style.display = 'none';
     updateAdminButtonVisibility();
     initBiometricAuth();
@@ -2148,6 +2206,7 @@ function resendVerificationEmail() {
 function handleLogout() {
   removeSessionFlag('smartflow_session_active');
   detachFirestoreListeners();
+  setAppState(false);
   auth.signOut()
     .then(() => {
       showToast("You have been signed out.", "info");

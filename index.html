@@ -1,10 +1,12 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en" data-theme="dark">
+
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Smart Expense Manager</title>
-  
+
   <!-- PWA & Mobile Web App Meta Tags -->
   <meta name="theme-color" content="#07090E">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,32 +14,45 @@
   <meta name="apple-mobile-web-app-title" content="Smart Expense Manager">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
-  
+
   <!-- Google Fonts: Orbitron, Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+
   <!-- Font Awesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  
+
   <!-- Favicon & App Icons -->
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="logo.png">
   <link rel="apple-touch-icon" sizes="180x180" href="logo.png">
-  
-  <!-- Custom Modern CSS (v7.2 Native App Navigation & Smart Autocomplete) -->
-  <link rel="stylesheet" href="style.css?v=7.2">
-  
+
+  <!-- Custom Modern CSS (v7.3 Single-View Auth Isolation & Native App Navigation) -->
+  <link rel="stylesheet" href="style.css?v=7.3">
+
   <!-- Firebase SDKs (v10 Compat Mode) -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-  
+
   <!-- SheetJS with Full Cell Styling Support (xlsx-js-style) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 </head>
+
 <body>
+  <!-- Centered Auth Initialization Loader (Prevents Screen Flickering on Page Load) -->
+  <div id="authInitLoader" class="auth-init-loader">
+    <div class="auth-loader-content">
+      <div class="auth-loader-spinner"></div>
+      <div class="auth-loader-brand">
+        <span class="auth-loader-title">SmartFlow</span>
+        <span class="auth-loader-subtitle">Securing Financial Workspace...</span>
+      </div>
+    </div>
+  </div>
 
   <!-- Custom Modern Interactive Cursor -->
   <div id="customCursorDot" class="custom-cursor-dot"></div>
@@ -80,7 +95,8 @@
 
   <!-- Global Top Controls (Language Toggle & Theme Toggle) -->
   <div class="top-nav-controls">
-    <button type="button" id="langToggleBtn" class="btn-lang-toggle" onclick="toggleLanguage()" title="Switch Language / Language Tabdeel Karein">
+    <button type="button" id="langToggleBtn" class="btn-lang-toggle" onclick="toggleLanguage()"
+      title="Switch Language / Language Tabdeel Karein">
       <i class="fa-solid fa-language"></i>
       <span id="langToggleText">English</span>
     </button>
@@ -90,29 +106,32 @@
   </div>
 
   <!-- 1. LOGIN / SIGNUP SCREEN -->
-  <div id="authSection" class="container auth-card">
+  <div id="authSection" class="container auth-card is-hidden" style="display: none;">
     <div class="brand-header">
       <div class="brand-logo vault-emblem-3d">
         <img src="logo.png" alt="SmartFlow Logo" class="brand-logo-img" style="display: none;">
         <svg viewBox="0 0 64 64" class="vault-shield-svg" aria-hidden="true">
           <defs>
             <linearGradient id="authGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#A7F3D0"/>
-              <stop offset="35%" stop-color="#34D399"/>
-              <stop offset="70%" stop-color="#10B981"/>
-              <stop offset="100%" stop-color="#047857"/>
+              <stop offset="0%" stop-color="#A7F3D0" />
+              <stop offset="35%" stop-color="#34D399" />
+              <stop offset="70%" stop-color="#10B981" />
+              <stop offset="100%" stop-color="#047857" />
             </linearGradient>
             <linearGradient id="authCyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#A5F3FC"/>
-              <stop offset="55%" stop-color="#38BDF8"/>
-              <stop offset="100%" stop-color="#0284C7"/>
+              <stop offset="0%" stop-color="#A5F3FC" />
+              <stop offset="55%" stop-color="#38BDF8" />
+              <stop offset="100%" stop-color="#0284C7" />
             </linearGradient>
           </defs>
-          <path d="M32 4 L56 14 V32 C56 46.5 45.2 56.5 32 60 C18.8 56.5 8 46.5 8 32 V14 Z" fill="#0B0F19" stroke="url(#authGoldGrad)" stroke-width="2.6"/>
-          <path d="M32 10 L50 18 V32 C50 43 41.8 50.8 32 53.8 C22.2 50.8 14 43 14 32 V18 Z" fill="rgba(15, 23, 42, 0.9)" stroke="url(#authCyanGrad)" stroke-width="1.4" stroke-opacity="0.7"/>
-          <circle cx="32" cy="31" r="10.5" fill="none" stroke="url(#authGoldGrad)" stroke-width="2.4"/>
-          <circle cx="32" cy="31" r="4.5" fill="url(#authCyanGrad)"/>
-          <path d="M32 17 V22 M32 40 V45 M18 31 H23 M41 31 H46" stroke="url(#authGoldGrad)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M32 4 L56 14 V32 C56 46.5 45.2 56.5 32 60 C18.8 56.5 8 46.5 8 32 V14 Z" fill="#0B0F19"
+            stroke="url(#authGoldGrad)" stroke-width="2.6" />
+          <path d="M32 10 L50 18 V32 C50 43 41.8 50.8 32 53.8 C22.2 50.8 14 43 14 32 V18 Z" fill="rgba(15, 23, 42, 0.9)"
+            stroke="url(#authCyanGrad)" stroke-width="1.4" stroke-opacity="0.7" />
+          <circle cx="32" cy="31" r="10.5" fill="none" stroke="url(#authGoldGrad)" stroke-width="2.4" />
+          <circle cx="32" cy="31" r="4.5" fill="url(#authCyanGrad)" />
+          <path d="M32 17 V22 M32 40 V45 M18 31 H23 M41 31 H46" stroke="url(#authGoldGrad)" stroke-width="2"
+            stroke-linecap="round" />
         </svg>
       </div>
       <h2 class="vaultix-gold-title">SmartFlow</h2>
@@ -132,9 +151,9 @@
         <i class="fa-solid fa-user-plus"></i> Create Account
       </button>
     </div>
-    
+
     <h3 id="authTitle" class="form-section-title">Welcome Back</h3>
-    
+
     <form onsubmit="event.preventDefault();" class="auth-form" id="mainAuthForm">
       <!-- Full Name Field (Only shown in Signup mode) -->
       <div class="form-group" id="authNameGroup" style="display: none;">
@@ -152,27 +171,32 @@
         </div>
         <span class="auth-field-hint" id="authEmailHint"></span>
       </div>
-      
+
       <!-- Password Field -->
       <div class="form-group">
         <div class="label-with-action">
           <label for="authPassword" id="labelAuthPassword"><i class="fa-solid fa-lock"></i> Password</label>
           <div class="label-actions-wrap">
-            <a href="javascript:void(0)" class="pin-quick-link" id="pinQuickFillLink" onclick="handleQuickPinClick()" style="display: none;" title="Auto-fill with 4-Digit Quick PIN (iPhone Safari)">
+            <a href="javascript:void(0)" class="pin-quick-link" id="pinQuickFillLink" onclick="handleQuickPinClick()"
+              style="display: none;" title="Auto-fill with 4-Digit Quick PIN (iPhone Safari)">
               <i class="fa-solid fa-key"></i> Auto-fill with PIN
             </a>
-            <a href="javascript:void(0)" class="forgot-pwd-link" id="forgotPwdBtn" onclick="handleForgotPassword()">Forgot?</a>
+            <a href="javascript:void(0)" class="forgot-pwd-link" id="forgotPwdBtn"
+              onclick="handleForgotPassword()">Forgot?</a>
           </div>
         </div>
         <div class="input-wrapper">
-          <input type="password" id="authPassword" placeholder="Minimum 6 characters" required autocomplete="current-password">
-          <button type="button" class="btn-toggle-pwd" onclick="togglePasswordVisibility('authPassword', this)" title="Show/Hide Password">
+          <input type="password" id="authPassword" placeholder="Minimum 6 characters" required
+            autocomplete="current-password">
+          <button type="button" class="btn-toggle-pwd" onclick="togglePasswordVisibility('authPassword', this)"
+            title="Show/Hide Password">
             <i class="fa-regular fa-eye"></i>
           </button>
         </div>
         <!-- Prominent Password Reset Shortcut Link on Login -->
         <div class="auth-helper-row" id="authHelperRow">
-          <a href="javascript:void(0)" class="btn-reset-pwd-text" onclick="openPasswordResetModal()" title="Reset your account password">
+          <a href="javascript:void(0)" class="btn-reset-pwd-text" onclick="openPasswordResetModal()"
+            title="Reset your account password">
             <i class="fa-solid fa-key"></i> Forgot / Reset Password?
           </a>
         </div>
@@ -184,17 +208,21 @@
           <span class="pwd-strength-text" id="pwdStrengthText">Password strength: Weak</span>
           <div class="pwd-criteria-list">
             <span class="pwd-crit" id="critLength"><i class="fa-solid fa-circle-xmark"></i> At least 6 characters</span>
-            <span class="pwd-crit" id="critLetter"><i class="fa-solid fa-circle-xmark"></i> Contains letters & numbers</span>
+            <span class="pwd-crit" id="critLetter"><i class="fa-solid fa-circle-xmark"></i> Contains letters &
+              numbers</span>
           </div>
         </div>
       </div>
 
       <!-- Confirm Password Field (Only shown in Signup mode) -->
       <div class="form-group" id="confirmPasswordGroup" style="display: none;">
-        <label for="authConfirmPassword" id="labelAuthConfirmPassword"><i class="fa-solid fa-lock-open"></i> Confirm Password</label>
+        <label for="authConfirmPassword" id="labelAuthConfirmPassword"><i class="fa-solid fa-lock-open"></i> Confirm
+          Password</label>
         <div class="input-wrapper">
-          <input type="password" id="authConfirmPassword" placeholder="Re-enter your password" autocomplete="new-password">
-          <button type="button" class="btn-toggle-pwd" onclick="togglePasswordVisibility('authConfirmPassword', this)" title="Show/Hide Password">
+          <input type="password" id="authConfirmPassword" placeholder="Re-enter your password"
+            autocomplete="new-password">
+          <button type="button" class="btn-toggle-pwd" onclick="togglePasswordVisibility('authConfirmPassword', this)"
+            title="Show/Hide Password">
             <i class="fa-regular fa-eye"></i>
           </button>
         </div>
@@ -217,10 +245,14 @@
         </div>
         <button type="button" class="btn-google-auth" onclick="handleGoogleAuth()">
           <svg class="google-svg-icon" viewBox="0 0 48 48">
-            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.79l7.97-6.2z"/>
-            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+            <path fill="#EA4335"
+              d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+            <path fill="#4285F4"
+              d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+            <path fill="#FBBC05"
+              d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.79l7.97-6.2z" />
+            <path fill="#34A853"
+              d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
           </svg>
           <span id="googleBtnLabel">Continue with Google</span>
         </button>
@@ -254,15 +286,16 @@
         </button>
       </div>
     </form>
-    
+
     <div class="auth-footer">
-      <p id="authSwitchPrompt">Don't have an account? <a href="javascript:void(0)" onclick="switchAuthTab('signup')">Sign up</a></p>
+      <p id="authSwitchPrompt">Don't have an account? <a href="javascript:void(0)"
+          onclick="switchAuthTab('signup')">Sign up</a></p>
     </div>
   </div>
 
-    <!-- 2. MAIN TRACKER APP SCREEN (Native App Navigation & Scroll-Free Interface) -->
-  <div id="appSection" class="container app-card app-native-container" style="display: none;">
-    
+  <!-- 2. MAIN TRACKER APP SCREEN (Native App Navigation & Scroll-Free Interface) -->
+  <div id="appSection" class="container app-card app-native-container is-hidden" style="display: none;">
+
     <!-- Top Header Bar -->
     <header class="header-bar app-top-bar">
       <div class="brand-identity">
@@ -271,22 +304,25 @@
           <svg viewBox="0 0 64 64" class="vault-shield-svg" aria-hidden="true">
             <defs>
               <linearGradient id="hdrGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#A7F3D0"/>
-                <stop offset="40%" stop-color="#34D399"/>
-                <stop offset="75%" stop-color="#10B981"/>
-                <stop offset="100%" stop-color="#047857"/>
+                <stop offset="0%" stop-color="#A7F3D0" />
+                <stop offset="40%" stop-color="#34D399" />
+                <stop offset="75%" stop-color="#10B981" />
+                <stop offset="100%" stop-color="#047857" />
               </linearGradient>
               <linearGradient id="hdrCyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#A5F3FC"/>
-                <stop offset="55%" stop-color="#38BDF8"/>
-                <stop offset="100%" stop-color="#0284C7"/>
+                <stop offset="0%" stop-color="#A5F3FC" />
+                <stop offset="55%" stop-color="#38BDF8" />
+                <stop offset="100%" stop-color="#0284C7" />
               </linearGradient>
             </defs>
-            <path d="M32 4 L56 14 V32 C56 46.5 45.2 56.5 32 60 C18.8 56.5 8 46.5 8 32 V14 Z" fill="#0B0F19" stroke="url(#hdrGoldGrad)" stroke-width="2.8"/>
-            <path d="M32 10 L50 18 V32 C50 43 41.8 50.8 32 53.8 C22.2 50.8 14 43 14 32 V18 Z" fill="rgba(15, 23, 42, 0.9)" stroke="url(#hdrCyanGrad)" stroke-width="1.5" stroke-opacity="0.75"/>
-            <circle cx="32" cy="31" r="10.5" fill="none" stroke="url(#hdrGoldGrad)" stroke-width="2.4"/>
-            <circle cx="32" cy="31" r="4.5" fill="url(#hdrCyanGrad)"/>
-            <path d="M32 17 V22 M32 40 V45 M18 31 H23 M41 31 H46" stroke="url(#hdrGoldGrad)" stroke-width="2" stroke-linecap="round"/>
+            <path d="M32 4 L56 14 V32 C56 46.5 45.2 56.5 32 60 C18.8 56.5 8 46.5 8 32 V14 Z" fill="#0B0F19"
+              stroke="url(#hdrGoldGrad)" stroke-width="2.8" />
+            <path d="M32 10 L50 18 V32 C50 43 41.8 50.8 32 53.8 C22.2 50.8 14 43 14 32 V18 Z"
+              fill="rgba(15, 23, 42, 0.9)" stroke="url(#hdrCyanGrad)" stroke-width="1.5" stroke-opacity="0.75" />
+            <circle cx="32" cy="31" r="10.5" fill="none" stroke="url(#hdrGoldGrad)" stroke-width="2.4" />
+            <circle cx="32" cy="31" r="4.5" fill="url(#hdrCyanGrad)" />
+            <path d="M32 17 V22 M32 40 V45 M18 31 H23 M41 31 H46" stroke="url(#hdrGoldGrad)" stroke-width="2"
+              stroke-linecap="round" />
           </svg>
         </div>
         <div class="brand-title-stack">
@@ -300,16 +336,18 @@
           <span class="header-subtitle" id="topNavAppSubtitle">Real-time Cloud Sync</span>
         </div>
       </div>
-      
+
       <div class="user-meta-bar">
         <!-- Quick 4-Digit PIN Access Button (Exclusively for iPhone Safari) -->
-        <button type="button" id="appPinBtn" class="btn-pin-pill" onclick="openPinSetupModal()" style="display: none;" title="Manage 4-Digit Quick PIN (iPhone Safari)">
+        <button type="button" id="appPinBtn" class="btn-pin-pill" onclick="openPinSetupModal()" style="display: none;"
+          title="Manage 4-Digit Quick PIN (iPhone Safari)">
           <i class="fa-solid fa-key"></i>
           <span>Quick PIN</span>
         </button>
 
         <!-- Admin Master Panel Button (Exclusively visible to hyjano040@gmail.com on PC desktop view) -->
-        <button id="adminPanelBtn" class="btn-admin-pill" onclick="openAdminModal()" style="display: none;" title="Master Admin Dashboard (PC Only)">
+        <button id="adminPanelBtn" class="btn-admin-pill" onclick="openAdminModal()" style="display: none;"
+          title="Master Admin Dashboard (PC Only)">
           <i class="fa-solid fa-crown"></i>
           <span>Admin</span>
         </button>
@@ -345,7 +383,7 @@
            TAB 1: HOME / DASHBOARD SCREEN
            ==================================================================== -->
       <div id="viewDashboard" class="app-tab-pane active" data-tab="dashboard">
-        
+
         <!-- Month Selection & Filter Navigation Bar -->
         <div class="month-selector-bar">
           <div class="month-nav">
@@ -374,7 +412,7 @@
         <!-- Live Balance Summary Cards -->
         <section class="summary-section">
           <div class="summary-box">
-            
+
             <!-- Total Income Card -->
             <div class="card income-bg">
               <div class="card-icon-wrapper">
@@ -407,7 +445,8 @@
               <div class="card-content">
                 <p>Net Balance</p>
                 <h3 id="netBalance">Rs. 0</h3>
-                <span class="card-hint" id="balanceStatusHint"><i class="fa-solid fa-shield-halved"></i> Available</span>
+                <span class="card-hint" id="balanceStatusHint"><i class="fa-solid fa-shield-halved"></i>
+                  Available</span>
               </div>
             </div>
 
@@ -421,13 +460,17 @@
                 <span>Cashflow Inflow vs Outflow Ratio</span>
               </div>
               <div class="cashflow-stats">
-                <span class="cashflow-stat-in"><i class="fa-solid fa-circle"></i> Inflow Retained: <strong id="cashflowInPct">0%</strong></span>
-                <span class="cashflow-stat-out"><i class="fa-solid fa-circle"></i> Spent: <strong id="cashflowOutPct">0%</strong></span>
+                <span class="cashflow-stat-in"><i class="fa-solid fa-circle"></i> Inflow Retained: <strong
+                    id="cashflowInPct">0%</strong></span>
+                <span class="cashflow-stat-out"><i class="fa-solid fa-circle"></i> Spent: <strong
+                    id="cashflowOutPct">0%</strong></span>
               </div>
             </div>
             <div class="cashflow-track">
-              <div class="cashflow-segment segment-income" id="cashflowIncomeSeg" style="width: 50%;" title="Retained Savings"></div>
-              <div class="cashflow-segment segment-expense" id="cashflowExpenseSeg" style="width: 50%;" title="Total Expenses Spent"></div>
+              <div class="cashflow-segment segment-income" id="cashflowIncomeSeg" style="width: 50%;"
+                title="Retained Savings"></div>
+              <div class="cashflow-segment segment-expense" id="cashflowExpenseSeg" style="width: 50%;"
+                title="Total Expenses Spent"></div>
             </div>
           </div>
         </section>
@@ -495,14 +538,16 @@
               <p class="section-subtitle">Record cash inflow, daily expense, or recurring outflow</p>
             </div>
           </div>
-          
+
           <div class="form-grid">
             <!-- Title with Smart Autocomplete Suggestions -->
             <div class="form-group autocomplete-group">
               <label for="title"><i class="fa-solid fa-pen-fancy"></i> Title / Source</label>
               <div class="input-wrapper autocomplete-wrapper">
-                <input type="text" id="title" placeholder="e.g. Petrol, Pizza, Monthly Salary, Rent..." required autocomplete="off" spellcheck="false">
-                <div id="titleAutocompleteList" class="autocomplete-dropdown" style="display: none;" role="listbox"></div>
+                <input type="text" id="title" placeholder="e.g. Petrol, Pizza, Monthly Salary, Rent..." required
+                  autocomplete="off" spellcheck="false">
+                <div id="titleAutocompleteList" class="autocomplete-dropdown" style="display: none;" role="listbox">
+                </div>
               </div>
             </div>
 
@@ -543,7 +588,8 @@
 
             <div class="form-group form-group-date">
               <div class="label-with-action">
-                <label for="transactionDate" id="labelTransactionDate"><i class="fa-regular fa-calendar-days"></i> Transaction Date</label>
+                <label for="transactionDate" id="labelTransactionDate"><i class="fa-regular fa-calendar-days"></i>
+                  Transaction Date</label>
                 <button type="button" class="btn-today-pill" onclick="setTodayDate()" title="Set to Today's Date">
                   <i class="fa-solid fa-clock-rotate-left"></i> Today
                 </button>
@@ -557,7 +603,8 @@
           <!-- Auto Monthly Notice Alert -->
           <div id="permanentNotice" class="permanent-notice" style="display: none;">
             <i class="fa-solid fa-arrows-rotate fa-spin"></i>
-            <span><strong>Automatic Monthly Outflow:</strong> Once saved, this recurring expense will automatically be logged at the start of every new month.</span>
+            <span><strong>Automatic Monthly Outflow:</strong> Once saved, this recurring expense will automatically be
+              logged at the start of every new month.</span>
           </div>
 
           <div class="form-actions">
@@ -565,7 +612,8 @@
               <i class="fa-solid fa-circle-plus"></i>
               <span>Record Transaction</span>
             </button>
-            <button type="button" class="btn-secondary-sm" onclick="toggleRecurringModal()" title="View & Manage Active Fixed Monthly Expenses">
+            <button type="button" class="btn-secondary-sm" onclick="toggleRecurringModal()"
+              title="View & Manage Active Fixed Monthly Expenses">
               <i class="fa-solid fa-repeat"></i>
               <span>Fixed Outflow Rules (<strong id="recurringCount">0</strong>)</span>
             </button>
@@ -584,7 +632,8 @@
               <div class="section-badge"><i class="fa-solid fa-clock-rotate-left"></i></div>
               <div class="history-title-info">
                 <h3 id="historySectionTitle">Transaction History</h3>
-                <span class="history-subtitle-meta" id="historySubtitle">Review, track, and search all your entries</span>
+                <span class="history-subtitle-meta" id="historySubtitle">Review, track, and search all your
+                  entries</span>
               </div>
             </div>
 
@@ -593,19 +642,22 @@
                 <i class="fa-solid fa-receipt"></i>
                 <span><strong id="historyRowCount">0</strong> Records</span>
               </div>
-              <button type="button" class="btn-export-excel" id="btnExportExcelHistory" onclick="exportTransactionsToExcel()" title="Download Modernized Excel Spreadsheet (.xlsx)">
+              <button type="button" class="btn-export-excel" id="btnExportExcelHistory"
+                onclick="exportTransactionsToExcel()" title="Download Modernized Excel Spreadsheet (.xlsx)">
                 <i class="fa-solid fa-file-excel"></i>
                 <span>Export Excel</span>
               </button>
             </div>
           </div>
-          
+
           <!-- 2. Dedicated Filter & Search Toolbar -->
           <div class="table-filters-toolbar">
             <div class="filter-search-box">
               <i class="fa-solid fa-magnifying-glass"></i>
-              <input type="text" id="searchFilter" placeholder="Search by title, keyword, or amount..." oninput="filterTransactions()" autocomplete="off" spellcheck="false">
-              <button type="button" class="btn-clear-search" id="clearSearchBtn" onclick="clearSearchFilter()" style="display: none;" title="Clear Search">
+              <input type="text" id="searchFilter" placeholder="Search by title, keyword, or amount..."
+                oninput="filterTransactions()" autocomplete="off" spellcheck="false">
+              <button type="button" class="btn-clear-search" id="clearSearchBtn" onclick="clearSearchFilter()"
+                style="display: none;" title="Clear Search">
                 <i class="fa-solid fa-xmark"></i>
               </button>
             </div>
@@ -632,7 +684,8 @@
                   <span class="hss-amount-label">Total Amount:</span>
                   <strong class="hss-amount-value" id="hssTotalSum">Rs. 0</strong>
                 </div>
-                <button type="button" class="btn-hss-minus" id="btnHssMinus" onclick="openInlineMinusBar()" title="Subtract another keyword (e.g. Car minus Fuel)">
+                <button type="button" class="btn-hss-minus" id="btnHssMinus" onclick="openInlineMinusBar()"
+                  title="Subtract another keyword (e.g. Car minus Fuel)">
                   <i class="fa-solid fa-minus"></i> <span>Minus Search</span>
                 </button>
               </div>
@@ -648,12 +701,15 @@
                 </div>
                 <span class="hss-inline-minus-icon"><i class="fa-solid fa-minus"></i></span>
                 <div class="hss-inline-field-wrap">
-                  <input type="text" id="hssSecondKeywordInput" placeholder="Type keyword to minus (e.g. fuel)..." oninput="handleInlineSecondKeywordInput(this.value)" autocomplete="off">
-                  <button type="button" class="btn-clear-inline-minus" onclick="clearInlineSecondKeyword()" title="Clear minus input">
+                  <input type="text" id="hssSecondKeywordInput" placeholder="Type keyword to minus (e.g. fuel)..."
+                    oninput="handleInlineSecondKeywordInput(this.value)" autocomplete="off">
+                  <button type="button" class="btn-clear-inline-minus" onclick="clearInlineSecondKeyword()"
+                    title="Clear minus input">
                     <i class="fa-solid fa-xmark"></i>
                   </button>
                 </div>
-                <button type="button" class="btn-close-inline-drawer" onclick="closeInlineMinusDrawer()" title="Finish / Close Minus Comparison">
+                <button type="button" class="btn-close-inline-drawer" onclick="closeInlineMinusDrawer()"
+                  title="Finish / Close Minus Comparison">
                   <i class="fa-solid fa-check"></i> Done
                 </button>
               </div>
@@ -687,7 +743,8 @@
             <table id="transactionsMainTable">
               <thead>
                 <tr>
-                  <th class="th-sortable" onclick="toggleDateSort()" title="Click to toggle sorting (Newest / Oldest first)">
+                  <th class="th-sortable" onclick="toggleDateSort()"
+                    title="Click to toggle sorting (Newest / Oldest first)">
                     <div class="th-sort-wrap">
                       <span>Date & Time</span>
                       <i id="sortDirectionIcon" class="fa-solid fa-arrow-down-wide-short"></i>
@@ -730,9 +787,11 @@
               <div>
                 <div class="advisor-badge-row">
                   <h3>Financial Analytics &amp; Advisor</h3>
-                  <span class="advisor-pill" id="advisorHealthPill"><i class="fa-solid fa-shield-halved"></i> Analyzing...</span>
+                  <span class="advisor-pill" id="advisorHealthPill"><i class="fa-solid fa-shield-halved"></i>
+                    Analyzing...</span>
                 </div>
-                <p class="advisor-subtitle" id="advisorPeriodSubtitle">Personalized month-end budget & savings guidance</p>
+                <p class="advisor-subtitle" id="advisorPeriodSubtitle">Personalized month-end budget & savings guidance
+                </p>
               </div>
             </div>
 
@@ -788,7 +847,8 @@
               </div>
 
               <p class="box-desc" id="dailyCapDesc">
-                Track your daily expenses against your target spending cap, and see actionable steps to keep your monthly budget balanced.
+                Track your daily expenses against your target spending cap, and see actionable steps to keep your
+                monthly budget balanced.
               </p>
 
               <!-- 4 Daily Cap Live KPI Badges -->
@@ -819,7 +879,8 @@
               <div class="daily-cap-progress-section">
                 <div class="cap-progress-row">
                   <div class="cap-progress-meta">
-                    <span><i class="fa-regular fa-clock"></i> <strong>Today's Spending:</strong> <span id="capProgressTodayText">Rs. 0 / Rs. 0 limit</span></span>
+                    <span><i class="fa-regular fa-clock"></i> <strong>Today's Spending:</strong> <span
+                        id="capProgressTodayText">Rs. 0 / Rs. 0 limit</span></span>
                     <span id="capProgressTodayPercent" class="cap-percent-badge">0%</span>
                   </div>
                   <div class="b-progress-track">
@@ -829,7 +890,8 @@
 
                 <div class="cap-progress-row">
                   <div class="cap-progress-meta">
-                    <span><i class="fa-solid fa-chart-line"></i> <strong>Month-to-Date Budget Pace:</strong> <span id="capProgressMonthText">Rs. 0 spent</span></span>
+                    <span><i class="fa-solid fa-chart-line"></i> <strong>Month-to-Date Budget Pace:</strong> <span
+                        id="capProgressMonthText">Rs. 0 spent</span></span>
                     <span id="capProgressMonthPercent" class="cap-percent-badge">0%</span>
                   </div>
                   <div class="b-progress-track">
@@ -851,7 +913,8 @@
                   <i class="fa-solid fa-scale-balanced"></i>
                   <h4>The 50 / 30 / 20 Budget Guide</h4>
                 </div>
-                <p class="box-desc">Based on your active income (<span id="guideIncomeDisplay">Rs. 0</span>), here is how your money should ideally be distributed:</p>
+                <p class="box-desc">Based on your active income (<span id="guideIncomeDisplay">Rs. 0</span>), here is
+                  how your money should ideally be distributed:</p>
                 <div class="budget-bars">
                   <div class="b-bar-item">
                     <div class="b-bar-label">
@@ -906,7 +969,7 @@
            ==================================================================== -->
       <div id="viewSettings" class="app-tab-pane" data-tab="settings">
         <section class="settings-screen-section">
-          
+
           <!-- User Profile Identity Card -->
           <div class="settings-card profile-card" id="userBadgeCard">
             <div class="profile-card-header">
@@ -916,18 +979,21 @@
                 <div class="avatar-camera-overlay">
                   <i class="fa-solid fa-camera"></i>
                 </div>
-                <input type="file" id="profilePicInput" accept="image/*" style="display: none;" onchange="handleProfilePicChange(event)">
+                <input type="file" id="profilePicInput" accept="image/*" style="display: none;"
+                  onchange="handleProfilePicChange(event)">
               </div>
               <div class="profile-info-col">
                 <div class="profile-name-row">
                   <h3 id="userDisplayNameTag" class="user-display-name">User Name</h3>
-                  <button type="button" class="btn-edit-my-name" id="btnEditMyName" onclick="promptEditMyDisplayName()" title="Edit Display Name">
+                  <button type="button" class="btn-edit-my-name" id="btnEditMyName" onclick="promptEditMyDisplayName()"
+                    title="Edit Display Name">
                     <i class="fa-solid fa-pen"></i>
                   </button>
                 </div>
                 <p id="userEmailTag" class="user-email">user@example.com</p>
                 <div class="profile-badges-row">
-                  <span id="userVerificationBadge" class="badge-verification unverified" onclick="handleBadgeClick()" title="Checking status...">
+                  <span id="userVerificationBadge" class="badge-verification unverified" onclick="handleBadgeClick()"
+                    title="Checking status...">
                     <i class="fa-solid fa-clock"></i> Unverified
                   </span>
                   <span class="badge-role-fintech"><i class="fa-solid fa-shield-check"></i> Cloud User</span>
@@ -1050,7 +1116,8 @@
         <span class="nav-label">History</span>
       </button>
 
-      <button type="button" class="nav-item nav-item-add" id="navItemAdd" onclick="switchNavTab('add')" title="Add Transaction">
+      <button type="button" class="nav-item nav-item-add" id="navItemAdd" onclick="switchNavTab('add')"
+        title="Add Transaction">
         <div class="nav-icon-add-glow">
           <i class="fa-solid fa-plus"></i>
         </div>
@@ -1069,7 +1136,8 @@
     </nav>
 
     <!-- Recurring Fixed Expenses Modal (Preserved inside appSection) -->
-    <div id="recurringModal" class="modal-backdrop" style="display: none;" onclick="if(event.target === this) toggleRecurringModal()">
+    <div id="recurringModal" class="modal-backdrop" style="display: none;"
+      onclick="if(event.target === this) toggleRecurringModal()">
       <div class="modal-card">
         <div class="modal-header">
           <div class="modal-title">
@@ -1081,7 +1149,7 @@
           </div>
           <button class="btn-close-modal" onclick="toggleRecurringModal()" title="Close">&times;</button>
         </div>
-        
+
         <div id="recurringList" class="recurring-list">
           <!-- Dynamic recurring rules list will appear here -->
         </div>
@@ -1106,7 +1174,8 @@
           </div>
         </div>
         <div class="admin-header-actions">
-          <button type="button" class="btn-admin-export" onclick="exportAdminDataExcel()" title="Download Complete All-Users Master Excel">
+          <button type="button" class="btn-admin-export" onclick="exportAdminDataExcel()"
+            title="Download Complete All-Users Master Excel">
             <i class="fa-solid fa-file-excel"></i>
             <span>Export Master Excel</span>
           </button>
@@ -1191,8 +1260,10 @@
         <div class="admin-controls-bar">
           <div class="admin-search-wrapper">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="adminSearchInput" placeholder="Filter by User Email, Title, or Category..." oninput="filterAdminTable()" autocomplete="off" spellcheck="false">
-            <button type="button" class="btn-clear-search" id="clearAdminSearchBtn" onclick="clearAdminSearchFilter()" style="display: none;" title="Clear Search">
+            <input type="text" id="adminSearchInput" placeholder="Filter by User Email, Title, or Category..."
+              oninput="filterAdminTable()" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn-clear-search" id="clearAdminSearchBtn" onclick="clearAdminSearchFilter()"
+              style="display: none;" title="Clear Search">
               <i class="fa-solid fa-xmark"></i>
             </button>
           </div>
@@ -1234,12 +1305,16 @@
         <div class="admin-controls-bar">
           <div class="admin-search-wrapper">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="adminDeletedSearchInput" placeholder="Filter deleted records by user, title, or amount..." oninput="filterAdminDeletedTable()" autocomplete="off" spellcheck="false">
-            <button type="button" class="btn-clear-search" id="clearAdminDeletedSearchBtn" onclick="clearAdminDeletedSearchFilter()" style="display: none;" title="Clear Search">
+            <input type="text" id="adminDeletedSearchInput"
+              placeholder="Filter deleted records by user, title, or amount..." oninput="filterAdminDeletedTable()"
+              autocomplete="off" spellcheck="false">
+            <button type="button" class="btn-clear-search" id="clearAdminDeletedSearchBtn"
+              onclick="clearAdminDeletedSearchFilter()" style="display: none;" title="Clear Search">
               <i class="fa-solid fa-xmark"></i>
             </button>
           </div>
-          <button type="button" class="btn-admin-refresh" onclick="loadAdminAllTransactions(true)" title="Refresh Deleted Records">
+          <button type="button" class="btn-admin-refresh" onclick="loadAdminAllTransactions(true)"
+            title="Refresh Deleted Records">
             <i class="fa-solid fa-rotate"></i> Refresh
           </button>
         </div>
@@ -1270,15 +1345,19 @@
         <div class="admin-controls-bar">
           <div class="admin-search-wrapper">
             <i class="fa-solid fa-magnifying-glass"></i>
-            <input type="text" id="adminUserSearchInput" placeholder="Search by UID, Linked Email, or Name..." oninput="filterAdminUsersTable()" autocomplete="off" spellcheck="false">
-            <button type="button" class="btn-clear-search" id="clearAdminUserSearchBtn" onclick="clearAdminUserSearchFilter()" style="display: none;" title="Clear Search">
+            <input type="text" id="adminUserSearchInput" placeholder="Search by UID, Linked Email, or Name..."
+              oninput="filterAdminUsersTable()" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn-clear-search" id="clearAdminUserSearchBtn"
+              onclick="clearAdminUserSearchFilter()" style="display: none;" title="Clear Search">
               <i class="fa-solid fa-xmark"></i>
             </button>
           </div>
-          <button type="button" class="btn-add-user-modal" onclick="promptAddNewUserToDirectory()" title="Link or Register User from Firebase Console">
+          <button type="button" class="btn-add-user-modal" onclick="promptAddNewUserToDirectory()"
+            title="Link or Register User from Firebase Console">
             <i class="fa-solid fa-user-plus"></i> + Add / Link User
           </button>
-          <button type="button" class="btn-admin-refresh" onclick="loadAdminAllTransactions(true)" title="Refresh Accounts">
+          <button type="button" class="btn-admin-refresh" onclick="loadAdminAllTransactions(true)"
+            title="Refresh Accounts">
             <i class="fa-solid fa-rotate"></i> Refresh
           </button>
         </div>
@@ -1307,7 +1386,8 @@
 
       <div class="admin-modal-footer">
         <span id="adminRecordCount">Showing 0 entries</span>
-        <span class="admin-confidential-tag"><i class="fa-solid fa-lock"></i> Confidential Master Access: hyjano040@gmail.com</span>
+        <span class="admin-confidential-tag"><i class="fa-solid fa-lock"></i> Confidential Master Access:
+          hyjano040@gmail.com</span>
       </div>
     </div>
   </div>
@@ -1322,16 +1402,18 @@
       </div>
       <h3>Email Verification Required</h3>
       <p class="verify-desc">
-        Your account has been created. To access your dashboard, <strong>please verify your email address first</strong>.
+        Your account has been created. To access your dashboard, <strong>please verify your email address
+          first</strong>.
       </p>
-      
+
       <div class="verify-target-badge">
         <i class="fa-regular fa-paper-plane"></i>
         <span id="verifyTargetEmail">user@example.com</span>
       </div>
 
       <div class="verify-instructions-box">
-        <p><i class="fa-solid fa-circle-info"></i> Open your email inbox (and <strong>Spam / Junk folder</strong>), then click the <strong>Verification Link</strong> sent to you.</p>
+        <p><i class="fa-solid fa-circle-info"></i> Open your email inbox (and <strong>Spam / Junk folder</strong>), then
+          click the <strong>Verification Link</strong> sent to you.</p>
         <p><i class="fa-solid fa-check"></i> After verifying, tap the button below or log in to proceed.</p>
       </div>
 
@@ -1355,27 +1437,32 @@
   <!-- ==========================================================================
        PASSWORD RESET MODAL
        ========================================================================== -->
-  <div id="passwordResetModal" class="modal-backdrop verify-modal-overlay" style="display: none;" onclick="if(event.target === this) closePasswordResetModal()">
+  <div id="passwordResetModal" class="modal-backdrop verify-modal-overlay" style="display: none;"
+    onclick="if(event.target === this) closePasswordResetModal()">
     <div class="modal-card reset-modal-card">
       <div class="verify-icon-wrap" style="background: rgba(99, 102, 241, 0.15); color: #818cf8;">
         <i class="fa-solid fa-key"></i>
       </div>
       <h3>Reset Your Password</h3>
       <p class="verify-desc">
-        Enter your registered email address below. We'll send you an <strong>official password reset link</strong> to reset your password.
+        Enter your registered email address below. We'll send you an <strong>official password reset link</strong> to
+        reset your password.
       </p>
 
       <div class="form-group" style="text-align: left; margin: 18px 0;">
-        <label for="resetEmailInput" style="font-size: 0.82rem; font-weight: 600; color: #94a3b8; display: block; margin-bottom: 6px;">
+        <label for="resetEmailInput"
+          style="font-size: 0.82rem; font-weight: 600; color: #94a3b8; display: block; margin-bottom: 6px;">
           <i class="fa-solid fa-envelope"></i> Registered Email Address
         </label>
         <div class="input-wrapper">
-          <input type="email" id="resetEmailInput" placeholder="name@example.com" autocomplete="email" style="width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 12px; background: var(--bg-input); border: 1.5px solid var(--input-border); color: var(--text-primary); outline: none;">
+          <input type="email" id="resetEmailInput" placeholder="name@example.com" autocomplete="email"
+            style="width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 12px; background: var(--bg-input); border: 1.5px solid var(--input-border); color: var(--text-primary); outline: none;">
         </div>
       </div>
 
       <div class="verify-actions" style="margin-top: 10px;">
-        <button type="button" id="btnSubmitReset" class="btn-primary" onclick="submitPasswordReset()" style="width: 100%; justify-content: center; min-height: 46px;">
+        <button type="button" id="btnSubmitReset" class="btn-primary" onclick="submitPasswordReset()"
+          style="width: 100%; justify-content: center; min-height: 46px;">
           <i class="fa-solid fa-paper-plane"></i>
           <span>Send Password Reset Link</span>
         </button>
@@ -1421,7 +1508,8 @@
         <button type="button" class="pin-key" onclick="pressPinKey('9')">9</button>
         <button type="button" class="pin-key pin-key-action" onclick="closePinKeypadModal()">Cancel</button>
         <button type="button" class="pin-key" onclick="pressPinKey('0')">0</button>
-        <button type="button" class="pin-key pin-key-action" onclick="pressPinBackspace()"><i class="fa-solid fa-delete-left"></i></button>
+        <button type="button" class="pin-key pin-key-action" onclick="pressPinBackspace()"><i
+            class="fa-solid fa-delete-left"></i></button>
       </div>
 
       <div class="pin-card-footer">
@@ -1448,7 +1536,8 @@
 
       <div class="pin-setup-body">
         <p class="pin-setup-desc">
-          Set a secure <strong>4-digit PIN</strong> (e.g. 1234). When using iPhone Safari, you can quickly log in simply by entering this PIN without typing your password each time!
+          Set a secure <strong>4-digit PIN</strong> (e.g. 1234). When using iPhone Safari, you can quickly log in simply
+          by entering this PIN without typing your password each time!
         </p>
 
         <div class="form-group">
@@ -1461,14 +1550,16 @@
         <div class="form-group">
           <label for="setupPinPass"><i class="fa-solid fa-lock"></i> Account Password</label>
           <div class="input-wrapper">
-            <input type="password" id="setupPinPass" placeholder="Enter your account password" autocomplete="current-password">
+            <input type="password" id="setupPinPass" placeholder="Enter your account password"
+              autocomplete="current-password">
           </div>
         </div>
 
         <div class="form-group">
           <label for="setupPinCode"><i class="fa-solid fa-shield-halved"></i> Choose 4-Digit PIN</label>
           <div class="input-wrapper">
-            <input type="password" id="setupPinCode" maxlength="4" pattern="[0-9]{4}" inputmode="numeric" placeholder="e.g. 1234" style="font-size: 1.3rem; letter-spacing: 8px; text-align: center;">
+            <input type="password" id="setupPinCode" maxlength="4" pattern="[0-9]{4}" inputmode="numeric"
+              placeholder="e.g. 1234" style="font-size: 1.3rem; letter-spacing: 8px; text-align: center;">
           </div>
         </div>
 
@@ -1477,7 +1568,8 @@
             <i class="fa-solid fa-check"></i>
             <span>Save Quick PIN</span>
           </button>
-          <button type="button" id="btnRemovePin" class="btn-secondary" onclick="removeQuickPin()" style="display: none;">
+          <button type="button" id="btnRemovePin" class="btn-secondary" onclick="removeQuickPin()"
+            style="display: none;">
             <i class="fa-solid fa-trash-can"></i>
             <span>Remove PIN</span>
           </button>
@@ -1486,7 +1578,7 @@
     </div>
   </div>
 
-  <script src="script.js?v=7.2"></script>
+  <script src="script.js?v=7.3"></script>
 
   <!-- Lightweight 3D Tilt Physics & Executive Biometric Reveal Animation -->
   <script>
@@ -1570,7 +1662,7 @@
       }
     })();
   </script>
-  
+
   <!-- PWA Service Worker Registration -->
   <script>
     if ('serviceWorker' in navigator) {
@@ -1585,4 +1677,5 @@
     }
   </script>
 </body>
+
 </html>
