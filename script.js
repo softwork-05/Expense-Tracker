@@ -6931,7 +6931,7 @@ function isSpeedometerDialToken(rawToken, fromIsolatedStrip = false) {
 function normalizeOdometerRawText(rawText) {
   if (!rawText) return '';
   return String(rawText)
-    .replace(/(\d)[,\s](\d{3})\b/g, '$1$2')
+    .replace(/(\d)[, \t](\d{3})\b/g, '$1$2')
     .replace(/[OQoD](?=\d)|(?<=\d)[OQoD]/g, '0')
     .replace(/[Il|](?=\d)|(?<=\d)[Il|]/g, '1')
     .replace(/[S](?=\d{2,})|(?<=\d{2,})[S]/g, '5')
@@ -7089,8 +7089,8 @@ function expandOdoSeedBoxCV(vertStroke, W, H, seed) {
   seedRowMean /= Math.max(1, y1 - y0);
 
   const vThresh = seedRowMean * 0.40;
-  while (y0 > 2 && rowS[y0 - 1] > vThresh && (y1 - y0) < H * 0.28) y0--;
-  while (y1 < H - 2 && rowS[y1] > vThresh && (y1 - y0) < H * 0.28) y1++;
+  while (y0 > 2 && rowS[y0 - 1] > vThresh && (y1 - y0) < H * 0.25) y0--;
+  while (y1 < H - 2 && rowS[y1] > vThresh && (y1 - y0) < H * 0.25) y1++;
   const bh = Math.max(10, y1 - y0);
 
   const colS = new Float32Array(W);
@@ -7103,12 +7103,12 @@ function expandOdoSeedBoxCV(vertStroke, W, H, seed) {
   for (let x = xA; x < xB; x++) coreMean += colS[x];
   coreMean /= Math.max(1, xB - xA);
 
-  const cThresh = Math.max(11, coreMean * 0.24);
-  const maxGap = Math.max(6, Math.round(bh * 0.92));
+  const cThresh = Math.max(12, coreMean * 0.25);
+  const maxGap = Math.max(6, Math.round(bh * 0.90));
 
   let lx = xA;
   let gap = 0;
-  while (lx > 1 && gap <= maxGap && (xB - lx) < W * 0.46) {
+  while (lx > 1 && gap <= maxGap && (xB - lx) < W * 0.42) {
     lx--;
     if (colS[lx] > cThresh) gap = 0;
     else gap++;
@@ -7117,7 +7117,7 @@ function expandOdoSeedBoxCV(vertStroke, W, H, seed) {
 
   let rx = xB;
   gap = 0;
-  while (rx < W - 2 && gap <= maxGap && (rx - lx) < W * 0.46) {
+  while (rx < W - 2 && gap <= maxGap && (rx - lx) < W * 0.42) {
     if (colS[rx] > cThresh) gap = 0;
     else gap++;
     rx++;
@@ -7133,7 +7133,7 @@ function expandOdoSeedBoxCV(vertStroke, W, H, seed) {
 
 /**
  * Integral-image multi-scale detector that isolates horizontal odometer windows
- * using luminance + red-chroma vertical stroke gradients and bezel isolation.
+ * using vertical luminance stroke gradients and bezel isolation.
  */
 function detectOdometerRegionsCV(fullCanvas) {
   const FW = fullCanvas.width;
@@ -7149,11 +7149,8 @@ function detectOdometerRegionsCV(fullCanvas) {
   const px = workC.getContext('2d').getImageData(0, 0, W, H).data;
 
   const gray = new Float32Array(W * H);
-  const redCh = new Float32Array(W * H);
   for (let i = 0, p = 0; i < px.length; i += 4, p++) {
-    const r = px[i], g = px[i + 1], b = px[i + 2];
-    gray[p] = 0.299 * r + 0.587 * g + 0.114 * b;
-    redCh[p] = r - 0.5 * (g + b);
+    gray[p] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
   }
 
   const vertStroke = new Float32Array(W * H);
@@ -7161,9 +7158,7 @@ function detectOdometerRegionsCV(fullCanvas) {
     const rowOff = y * W;
     for (let x = 1; x < W - 1; x++) {
       const idx = rowOff + x;
-      const gDiff = Math.abs(gray[idx + 1] - gray[idx - 1]);
-      const rDiff = Math.abs(redCh[idx + 1] - redCh[idx - 1]);
-      vertStroke[idx] = Math.max(gDiff, rDiff * 0.9);
+      vertStroke[idx] = Math.abs(gray[idx + 1] - gray[idx - 1]);
     }
   }
 
@@ -7180,10 +7175,10 @@ function detectOdometerRegionsCV(fullCanvas) {
     intStroke[y1 * IW + x1] - intStroke[y0 * IW + x1] - intStroke[y1 * IW + x0] + intStroke[y0 * IW + x0];
 
   const seeds = [];
-  for (const wFrac of [0.10, 0.14, 0.20, 0.28, 0.36, 0.50, 0.62]) {
+  for (const wFrac of [0.11, 0.16, 0.22, 0.28, 0.36, 0.50]) {
     const bw = Math.round(W * wFrac);
-    if (bw < 34) continue;
-    for (const ar of [3.2, 4.2, 5.2]) {
+    if (bw < 36) continue;
+    for (const ar of [3.5, 4.4, 5.4]) {
       const bh = Math.max(10, Math.round(bw / ar));
       if (bh > H * 0.55) continue;
       const stepX = Math.max(2, Math.round(bw / 8));
@@ -7191,7 +7186,7 @@ function detectOdometerRegionsCV(fullCanvas) {
       for (let y = 0; y + bh <= H; y += stepY) {
         for (let x = 0; x + bw <= W; x += stepX) {
           const sm = boxSum(x, y, x + bw, y + bh) / (bw * bh);
-          if (sm < 13) continue;
+          if (sm < 14) continue;
           const mh = Math.max(3, Math.round(bh * 0.45));
           const tq = y - mh >= 0 ? boxSum(x, y - mh, x + bw, y) / (bw * mh) : sm;
           const bq = y + bh + mh <= H ? boxSum(x, y + bh, x + bw, y + bh + mh) / (bw * mh) : sm;
@@ -7204,7 +7199,7 @@ function detectOdometerRegionsCV(fullCanvas) {
             if (qs > qmax) qmax = qs;
           }
           const hu = qmax > 0 ? qmin / qmax : 0;
-          if (hu < 0.30) continue;
+          if (hu < 0.32) continue;
           const vi = sm / (1 + 0.5 * (tq + bq));
           const score = sm * (0.4 + hu) * Math.min(2.5, vi);
           seeds.push({ x, y, w: bw, h: bh, score });
@@ -7242,40 +7237,12 @@ function detectOdometerRegionsCV(fullCanvas) {
   return top;
 }
 
-function sharpenCanvasInPlace(canvas, strength = 0.55) {
-  const W = canvas.width;
-  const H = canvas.height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const srcId = ctx.getImageData(0, 0, W, H);
-  const src = srcId.data;
-  const outId = ctx.createImageData(W, H);
-  const dst = outId.data;
-  dst.set(src);
-
-  for (let y = 1; y < H - 1; y++) {
-    for (let x = 1; x < W - 1; x++) {
-      const i = (y * W + x) * 4;
-      const top = ((y - 1) * W + x) * 4;
-      const bot = ((y + 1) * W + x) * 4;
-      const lft = (y * W + (x - 1)) * 4;
-      const rgt = (y * W + (x + 1)) * 4;
-      for (let c = 0; c < 3; c++) {
-        const blur = 0.25 * (src[top + c] + src[bot + c] + src[lft + c] + src[rgt + c]);
-        const v = src[i + c] + strength * (src[i + c] - blur);
-        dst[i + c] = v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
-      }
-      dst[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(outId, 0, 0);
-}
-
 /**
- * Upscale cropped ROI box, sharpen strokes, trim horizontal housing bezels,
+ * Upscale cropped ROI box cleanly, trim horizontal housing bezels,
  * and detect mechanical color/contrast jump separating main digits from 10th drum.
  */
 function cropAndAnalyzeStripCV(fullCanvas, box) {
-  const targetW = 520;
+  const targetW = 480;
   const scale = Math.max(2, Math.min(8, Math.round(targetW / Math.max(20, box.w))));
   const uc = document.createElement('canvas');
   uc.width = Math.max(24, Math.round(box.w * scale));
@@ -7284,7 +7251,6 @@ function cropAndAnalyzeStripCV(fullCanvas, box) {
   uctx.imageSmoothingEnabled = true;
   uctx.imageSmoothingQuality = 'high';
   uctx.drawImage(fullCanvas, box.x, box.y, box.w, box.h, 0, 0, uc.width, uc.height);
-  sharpenCanvasInPlace(uc, 0.45);
 
   const UW = uc.width;
   const UH = uc.height;
@@ -7304,8 +7270,8 @@ function cropAndAnalyzeStripCV(fullCanvas, box) {
   let maxRE = 0;
   for (let y = 0; y < UH; y++) if (rowEdge[y] > maxRE) maxRE = rowEdge[y];
 
-  let yTop = Math.floor(UH * 0.06);
-  let yBot = Math.floor(UH * 0.94);
+  let yTop = Math.floor(UH * 0.08);
+  let yBot = Math.floor(UH * 0.92);
   if (maxRE > 0) {
     const mid = Math.floor(UH / 2);
     let t = mid;
@@ -7320,12 +7286,12 @@ function cropAndAnalyzeStripCV(fullCanvas, box) {
 
   const stripH = Math.max(10, yBot - yTop);
 
-  // Sample strictly top & bottom 10% drum background margins (never stroke middle)
+  // Sample strictly top & bottom drum background margins inside yTop..yBot
   function bgRegionStats(x0, x1) {
     const lums = [];
     const reds = [];
-    const band1End = yTop + Math.max(2, Math.floor(stripH * 0.10));
-    const band2Start = yBot - Math.max(2, Math.floor(stripH * 0.10));
+    const band1End = yTop + Math.max(2, Math.floor(stripH * 0.16));
+    const band2Start = yBot - Math.max(2, Math.floor(stripH * 0.16));
     for (let y = yTop; y < yBot; y++) {
       if (y > band1End && y < band2Start) continue;
       for (let x = x0; x < x1; x++) {
@@ -7347,24 +7313,22 @@ function cropAndAnalyzeStripCV(fullCanvas, box) {
   let splitX = null;
   let fractionalDetected = false;
   let bestScore = 0;
-  let rightBgChosen = null;
 
-  for (let x = Math.floor(UW * 0.72); x < Math.floor(UW * 0.90); x += Math.max(2, Math.floor(UW / 120))) {
-    const rBg = bgRegionStats(x + 4, Math.floor(UW * 0.96));
+  for (let x = Math.floor(UW * 0.74); x < Math.floor(UW * 0.89); x += Math.max(2, Math.floor(UW / 120))) {
+    const rBg = bgRegionStats(x + 4, Math.floor(UW * 0.95));
     const lumDiff = Math.abs(rBg.medLum - leftBg.medLum);
     const redDiff = Math.abs(rBg.medRed - leftBg.medRed);
-    if (lumDiff > 52 || redDiff > 26) {
+    if (lumDiff > 55 || redDiff > 28) {
       const sc = lumDiff + redDiff * 2.2;
       if (sc > bestScore) {
         bestScore = sc;
         splitX = x;
         fractionalDetected = true;
-        rightBgChosen = rBg;
       }
     }
   }
 
-  const sideTrim = Math.max(1, Math.round(scale * 0.7));
+  const sideTrim = Math.round(scale * 0.8);
   const fullTrimC = document.createElement('canvas');
   fullTrimC.width = Math.max(20, UW - sideTrim * 2);
   fullTrimC.height = stripH;
@@ -7372,19 +7336,39 @@ function cropAndAnalyzeStripCV(fullCanvas, box) {
 
   let mainC = null;
   let fracC = null;
+  let fracWhiteCore = false;
   if (fractionalDetected && splitX) {
-    const mw = Math.max(28, splitX - sideTrim - Math.round(scale * 0.7));
+    const mw = Math.max(28, splitX - sideTrim - Math.round(scale * 0.8));
     mainC = document.createElement('canvas');
     mainC.width = mw;
     mainC.height = stripH;
     mainC.getContext('2d').drawImage(uc, sideTrim, yTop, mw, stripH, 0, 0, mw, stripH);
 
-    const fx0 = Math.min(UW - 12, splitX + Math.round(scale * 0.7));
+    const fx0 = Math.min(UW - 12, splitX + Math.round(scale * 0.8));
     const fw = Math.max(12, UW - fx0 - sideTrim);
     fracC = document.createElement('canvas');
     fracC.width = fw;
     fracC.height = stripH;
     fracC.getContext('2d').drawImage(uc, fx0, yTop, fw, stripH, 0, 0, fw, stripH);
+
+    const fpx = fracC.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, fw, stripH).data;
+    const fLums = [];
+    const fReds = [];
+    for (let y = Math.floor(stripH * 0.15); y < Math.floor(stripH * 0.70); y++) {
+      for (let x = Math.floor(fw * 0.25); x < Math.floor(fw * 0.75); x++) {
+        const i = (y * fw + x) * 4;
+        const r = fpx[i], g = fpx[i + 1], b = fpx[i + 2];
+        fLums.push(0.299 * r + 0.587 * g + 0.114 * b);
+        fReds.push(r - 0.5 * (g + b));
+      }
+    }
+    fLums.sort((a, b) => a - b);
+    fReds.sort((a, b) => a - b);
+    const fP50Lum = fLums[Math.floor(fLums.length * 0.50)] || 0;
+    const fP85Lum = fLums[Math.floor(fLums.length * 0.85)] || 0;
+    const fP50Red = fReds[Math.floor(fReds.length * 0.50)] || 0;
+    var fracSolidRed = (fP50Red > 65 && fP50Lum < 145);
+    fracWhiteCore = !fracSolidRed && fP85Lum > 170;
   }
 
   return {
@@ -7392,27 +7376,28 @@ function cropAndAnalyzeStripCV(fullCanvas, box) {
     mainC,
     fracC,
     fractionalDetected,
-    fracIsReddish: rightBgChosen ? rightBgChosen.medRed > 18 : false,
+    fracWhiteCore,
+    fracSolidRed: Boolean(typeof fracSolidRed !== 'undefined' && fracSolidRed),
     leftBgLum: Math.round(leftBg.medLum)
   };
 }
 
 /**
- * Normalize grayscale or red-suppress channel into padded black-on-white binary strip,
- * handling dashboard glare via local contrast zones and erasing frame bezel lines.
+ * Normalize grayscale strip into padded black-on-white binary strip,
+ * automatically polarity-normalized and guarded against full-height vertical housing borders.
  */
 function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
   const {
     forceInvert = null,
     trimEdgeFrac = 0.0,
-    channelMode = 'lum',
-    localNorm = true
+    trimYFrac = 0.0,
+    channelMode = 'lum'
   } = opts;
 
   const W0 = srcCanvas.width;
   const H0 = srcCanvas.height;
   const trimX = Math.round(W0 * trimEdgeFrac);
-  const trimY = Math.round(H0 * (trimEdgeFrac * 0.35));
+  const trimY = Math.round(H0 * (trimYFrac || trimEdgeFrac * 0.4));
   const W = Math.max(8, W0 - trimX * 2);
   const H = Math.max(8, H0 - trimY * 2);
 
@@ -7430,66 +7415,20 @@ function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
       : (0.299 * r + 0.587 * g + 0.114 * b);
   }
 
-  // Polarity check using top+bottom 10% drum margin vs interior extremes
-  const bgSamples = [];
   const centerVals = [];
-  const topEnd = Math.max(2, Math.floor(H * 0.12));
-  const botStart = Math.min(H - 2, Math.floor(H * 0.88));
-  for (let y = 0; y < H; y++) {
-    for (let x = Math.floor(W * 0.08); x < Math.floor(W * 0.92); x++) {
-      const v = gray[y * W + x];
-      centerVals.push(v);
-      if (y <= topEnd || y >= botStart) bgSamples.push(v);
+  for (let y = Math.floor(H * 0.15); y < Math.floor(H * 0.85); y++) {
+    for (let x = Math.floor(W * 0.10); x < Math.floor(W * 0.90); x++) {
+      centerVals.push(gray[y * W + x]);
     }
   }
   centerVals.sort((a, b) => a - b);
-  bgSamples.sort((a, b) => a - b);
-  const p08 = centerVals[Math.floor(centerVals.length * 0.08)] || 0;
-  const p92 = centerVals[Math.floor(centerVals.length * 0.92)] || 255;
-  const bgMedian = bgSamples[Math.floor(bgSamples.length * 0.5)] ?? centerVals[Math.floor(centerVals.length * 0.5)] ?? 128;
-  const darkBg = forceInvert !== null ? forceInvert : ((bgMedian - p08) < (p92 - bgMedian));
+  const bgMedian = centerVals[Math.floor(centerVals.length * 0.5)] || 128;
+  const p10 = centerVals[Math.floor(centerVals.length * 0.08)] || 0;
+  const p90 = centerVals[Math.floor(centerVals.length * 0.92)] || 255;
+  const darkBg = forceInvert !== null ? forceInvert : ((bgMedian - p10) < (p90 - bgMedian));
 
-  // Optional 3-zone horizontal glare-compensated normalization
-  const useZones = localNorm && W >= 140;
-  const zoneLow = new Float32Array(W);
-  const zoneHigh = new Float32Array(W);
-  if (useZones) {
-    const zones = 3;
-    const zCenters = [];
-    const zP08 = [];
-    const zP92 = [];
-    for (let z = 0; z < zones; z++) {
-      const xStart = Math.floor((z / zones) * W);
-      const xEnd = Math.floor(((z + 1) / zones) * W);
-      const zv = [];
-      for (let y = Math.floor(H * 0.06); y < Math.floor(H * 0.94); y++) {
-        for (let x = xStart; x < xEnd; x++) zv.push(gray[y * W + x]);
-      }
-      zv.sort((a, b) => a - b);
-      const lo = zv[Math.floor(zv.length * 0.08)] ?? p08;
-      const hi = zv[Math.floor(zv.length * 0.92)] ?? p92;
-      zCenters.push((xStart + xEnd) * 0.5);
-      // Blend toward global envelope so a sparse zone doesn't stretch noise
-      zP08.push(0.55 * lo + 0.45 * p08);
-      zP92.push(0.55 * hi + 0.45 * p92);
-    }
-    for (let x = 0; x < W; x++) {
-      if (x <= zCenters[0]) {
-        zoneLow[x] = zP08[0]; zoneHigh[x] = zP92[0];
-      } else if (x >= zCenters[zones - 1]) {
-        zoneLow[x] = zP08[zones - 1]; zoneHigh[x] = zP92[zones - 1];
-      } else {
-        let idx = 0;
-        while (idx < zones - 2 && x > zCenters[idx + 1]) idx++;
-        const t = (x - zCenters[idx]) / Math.max(1, zCenters[idx + 1] - zCenters[idx]);
-        zoneLow[x] = zP08[idx] * (1 - t) + zP08[idx + 1] * t;
-        zoneHigh[x] = zP92[idx] * (1 - t) + zP92[idx + 1] * t;
-      }
-    }
-  }
-
-  const globalRng = Math.max(25, p92 - p08);
-  const pad = 28;
+  const rng = Math.max(25, p90 - p10);
+  const pad = 26;
   const outC = document.createElement('canvas');
   outC.width = W + pad * 2;
   outC.height = H + pad * 2;
@@ -7499,28 +7438,19 @@ function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
 
   const oid = octx.getImageData(pad, pad, W, H);
   const d = oid.data;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const p = y * W + x;
-      const lo = useZones ? zoneLow[x] : p08;
-      const hi = useZones ? zoneHigh[x] : p92;
-      const rng = Math.max(25, hi - lo);
-      let v = (gray[p] - lo) / (useZones ? rng : globalRng);
-      if (v < 0) v = 0;
-      else if (v > 1) v = 1;
-      const fg = darkBg ? v : (1 - v);
-      const ink = fg > 0.54 ? 0 : (fg < 0.34 ? 255 : Math.round((1 - (fg - 0.34) / 0.20) * 255));
-      const i = p * 4;
-      d[i] = ink;
-      d[i + 1] = ink;
-      d[i + 2] = ink;
-      d[i + 3] = 255;
-    }
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    let v = (gray[p] - p10) / rng;
+    if (v < 0) v = 0;
+    else if (v > 1) v = 1;
+    const fg = darkBg ? v : (1 - v);
+    const ink = fg > 0.55 ? 0 : (fg < 0.35 ? 255 : Math.round((1 - (fg - 0.35) / 0.20) * 255));
+    d[i] = d[i + 1] = d[i + 2] = ink;
+    d[i + 3] = 255;
   }
 
-  // Erase continuous vertical housing border lines touching far left/right edges
-  // so bevel frames never get read as leading '1' or turn '0' into 'D'.
-  const edgeSpan = Math.min(Math.round(W * 0.09), 22);
+  // Erase ONLY full-height vertical housing bezel lines touching both top & bottom edges
+  // so curved digits like '0' or '8' near the left/right border are never clipped.
+  const edgeSpan = Math.min(Math.round(W * 0.08), 16);
   const eraseVerticalEdge = (fromLeft) => {
     let sawCleanGap = false;
     for (let step = 0; step < edgeSpan; step++) {
@@ -7529,35 +7459,19 @@ function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
       for (let y = 0; y < H; y++) {
         if (d[(y * W + x) * 4] < 145) darkCount++;
       }
-      const ratio = darkCount / H;
-      if (ratio >= 0.78 && !sawCleanGap) {
+      const touchesTopAndBottom = d[x * 4] < 145 && d[((H - 1) * W + x) * 4] < 145;
+      if (touchesTopAndBottom && (darkCount / H) >= 0.92 && !sawCleanGap) {
         for (let y = 0; y < H; y++) {
           const i = (y * W + x) * 4;
           d[i] = d[i + 1] = d[i + 2] = 255;
         }
-      } else if (ratio < 0.15) {
+      } else if ((darkCount / H) < 0.20) {
         sawCleanGap = true;
       }
     }
   };
   eraseVerticalEdge(true);
   eraseVerticalEdge(false);
-
-  // Erase continuous horizontal bezel lines along top/bottom 12% rows
-  const hRowSpan = Math.max(1, Math.round(H * 0.12));
-  for (let y = 0; y < H; y++) {
-    if (y >= hRowSpan && y < H - hRowSpan) continue;
-    let darkCount = 0;
-    for (let x = 0; x < W; x++) {
-      if (d[(y * W + x) * 4] < 145) darkCount++;
-    }
-    if (darkCount / W >= 0.78) {
-      for (let x = 0; x < W; x++) {
-        const i = (y * W + x) * 4;
-        d[i] = d[i + 1] = d[i + 2] = 255;
-      }
-    }
-  }
 
   octx.putImageData(oid, pad, pad);
   return { canvas: outC, darkBg };
@@ -7577,10 +7491,18 @@ async function recognizeDigitCropDualEngine(worker, srcCanvas, box, tryMlKit = f
   let mlKitCropRaw = '';
   let mlKitCropParsed = null;
   if (tryMlKit) {
-    const targetForMlk = sp.fractionalDetected && sp.mainC
-      ? prepareBinaryDigitStripCV(sp.mainC, { trimEdgeFrac: 0.01 }).canvas.toDataURL('image/png')
-      : fullDataUrl;
-    const mlkRes = await runNativeMLKitOCR(targetForMlk, 3000);
+    // ML Kit works significantly better on padded natural/continuous-tone strips than hard 1-bit dithering
+    const mlkSrc = sp.fractionalDetected && sp.mainC ? sp.mainC : sp.fullTrimC;
+    const mlkTx = Math.round(mlkSrc.width * 0.03);
+    const mlkW = Math.max(16, mlkSrc.width - mlkTx * 2);
+    const mlkCanvas = document.createElement('canvas');
+    mlkCanvas.width = mlkW + 80;
+    mlkCanvas.height = mlkSrc.height + 80;
+    const mctx = mlkCanvas.getContext('2d');
+    mctx.fillStyle = sp.leftBgLum < 128 ? '#000000' : '#ffffff';
+    mctx.fillRect(0, 0, mlkCanvas.width, mlkCanvas.height);
+    mctx.drawImage(mlkSrc, mlkTx, 0, mlkW, mlkSrc.height, 40, 40, mlkW, mlkSrc.height);
+    const mlkRes = await runNativeMLKitOCR(mlkCanvas.toDataURL('image/png'), 3000);
     if (mlkRes.ok && mlkRes.text) {
       mlKitCropRaw = mlkRes.text.trim();
       mlKitCropParsed = extractDetailedOdometerFromText(mlKitCropRaw, true);
@@ -7598,29 +7520,23 @@ async function recognizeDigitCropDualEngine(worker, srcCanvas, box, tryMlKit = f
     splitMain = (rMain.data.text || '').trim().replace(/[^0-9]/g, '');
     splitMainConf = Number(rMain.data.confidence || 0);
 
-    // Fallback check: non-local normalization on main strip in case zone norm softened a digit
-    if (splitMain.length < 4 || splitMainConf < 70) {
-      const mainBinGlobal = prepareBinaryDigitStripCV(sp.mainC, { trimEdgeFrac: 0.01, localNorm: false });
-      const rMainG = await worker.recognize(mainBinGlobal.canvas.toDataURL('image/png'));
-      const gm = (rMainG.data.text || '').trim().replace(/[^0-9]/g, '');
-      const gc = Number(rMainG.data.confidence || 0);
-      if (gm.length >= 4 && (gm.length > splitMain.length || gc > splitMainConf)) {
-        splitMain = gm;
-        splitMainConf = gc;
-      }
-    }
-
     if (sp.fracC) {
       await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '10' });
-      const variants = [
-        prepareBinaryDigitStripCV(sp.fracC, { forceInvert: true, trimEdgeFrac: 0.06, localNorm: false }),
-        prepareBinaryDigitStripCV(sp.fracC, { forceInvert: false, trimEdgeFrac: 0.06, localNorm: false })
-      ];
-      if (sp.fracIsReddish) {
-        variants.unshift(
-          prepareBinaryDigitStripCV(sp.fracC, { forceInvert: true, trimEdgeFrac: 0.06, channelMode: 'gb', localNorm: false })
-        );
-      }
+      const variants = sp.fracSolidRed
+        ? [
+          prepareBinaryDigitStripCV(sp.fracC, { forceInvert: true, trimEdgeFrac: 0.08, trimYFrac: 0.04, channelMode: 'gb' }),
+          prepareBinaryDigitStripCV(sp.fracC, { forceInvert: true, trimEdgeFrac: 0.12, trimYFrac: 0.06, channelMode: 'gb' })
+        ]
+        : sp.fracWhiteCore
+          ? [
+            prepareBinaryDigitStripCV(sp.fracC, { forceInvert: false, trimEdgeFrac: 0.16, trimYFrac: 0.06 }),
+            prepareBinaryDigitStripCV(sp.fracC, { forceInvert: false, trimEdgeFrac: 0.18, trimYFrac: 0.06 })
+          ]
+          : [
+            prepareBinaryDigitStripCV(sp.fracC, { forceInvert: false, trimEdgeFrac: 0.08, trimYFrac: 0.04 }),
+            prepareBinaryDigitStripCV(sp.fracC, { forceInvert: true, trimEdgeFrac: 0.08, trimYFrac: 0.04 })
+          ];
+
       const seenFrac = new Map();
       for (const v of variants) {
         const rf = await worker.recognize(v.canvas.toDataURL('image/png'));
@@ -7650,7 +7566,7 @@ async function recognizeDigitCropDualEngine(worker, srcCanvas, box, tryMlKit = f
   };
 }
 
-function buildOdometerCandidates(stripRes) {
+function buildOdometerCandidates(stripRes, mlKitFullParsed = null) {
   const candidates = [];
   const pushCand = (value, label, badgeTag) => {
     const num = parseOdometerInputValue(value);
@@ -7659,12 +7575,22 @@ function buildOdometerCandidates(stripRes) {
     candidates.push({ value: num, label, badgeTag });
   };
 
-  // Priority 1: Mechanical split cluster (main drums + separate colored/inverted tenths drum)
-  if (stripRes.fractionalDetected && stripRes.splitMain && stripRes.splitMain.length >= 4 && !isSpeedometerDialToken(stripRes.splitMain, true)) {
+  const hasValidUnsplit6 = !stripRes.fracCandidates?.length &&
+    /^\d{5,6}$/.test(stripRes.unsplitRaw || '') &&
+    stripRes.splitMain &&
+    stripRes.unsplitRaw.length > stripRes.splitMain.length &&
+    stripRes.unsplitConf >= 75;
+
+  // Priority 1: Genuine mechanical split cluster (main drums + separate tenths drum)
+  if (stripRes.fractionalDetected && !hasValidUnsplit6 && stripRes.splitMain && stripRes.splitMain.length >= 4 && !isSpeedometerDialToken(stripRes.splitMain, true)) {
     const mainInt = parseInt(stripRes.splitMain, 10);
     const fracBest = stripRes.fracCandidates?.[0] || null;
     const fracSecond = stripRes.fracCandidates?.[1] || null;
     let rawLabel = `Raw: ${stripRes.splitMain}`;
+    const mlkAgreed =
+      (stripRes.mlKitCropParsed && stripRes.mlKitCropParsed.numericValue === mainInt) ||
+      (mlKitFullParsed && Math.floor(mlKitFullParsed.numericValue) === mainInt);
+    const effectiveMainConf = mlkAgreed ? Math.max(stripRes.splitMainConf, 88) : stripRes.splitMainConf;
 
     if (fracBest) {
       rawLabel += ` + .${fracBest.digit} (Mechanical)`;
@@ -7675,8 +7601,8 @@ function buildOdometerCandidates(stripRes) {
       pushCand(mainInt, `${formatOdometerDisplay(mainInt)} km`, `Whole (${stripRes.splitMain})`);
       return {
         primaryValue: Number(`${mainInt}.${fracBest.digit}`),
-        confidence: stripRes.splitMainConf,
-        uncertainFraction: fracBest.conf < 72 || Boolean(fracSecond),
+        confidence: effectiveMainConf,
+        uncertainFraction: fracBest.conf < 96 || Boolean(fracSecond),
         rawLabel,
         candidates
       };
@@ -7685,9 +7611,9 @@ function buildOdometerCandidates(stripRes) {
     pushCand(mainInt, `${formatOdometerDisplay(mainInt)} km`, `Whole (${stripRes.splitMain})`);
     return {
       primaryValue: mainInt,
-      confidence: stripRes.splitMainConf,
-      uncertainFraction: false,
-      rawLabel: `${rawLabel} (Mechanical)`,
+      confidence: effectiveMainConf,
+      uncertainFraction: true,
+      rawLabel: `${rawLabel} + Tenths Drum`,
       candidates
     };
   }
@@ -7711,10 +7637,13 @@ function buildOdometerCandidates(stripRes) {
 
   const parsedUnsplit = extractDetailedOdometerFromText(rawU, true);
   if (parsedUnsplit && !isSpeedometerDialToken(parsedUnsplit.raw, true)) {
+    const mlkAgreed =
+      (stripRes.mlKitCropParsed && stripRes.mlKitCropParsed.numericValue === parsedUnsplit.numericValue) ||
+      (mlKitFullParsed && Math.floor(mlKitFullParsed.numericValue) === Math.floor(parsedUnsplit.numericValue));
     pushCand(parsedUnsplit.numericValue, `${formatOdometerDisplay(parsedUnsplit.numericValue)} km`, `Main (${parsedUnsplit.raw})`);
     return {
       primaryValue: parsedUnsplit.numericValue,
-      confidence: stripRes.unsplitConf,
+      confidence: mlkAgreed ? Math.max(stripRes.unsplitConf, 88) : stripRes.unsplitConf,
       uncertainFraction: false,
       rawLabel: `Raw: ${parsedUnsplit.raw}`,
       candidates
@@ -7870,6 +7799,11 @@ async function runOdometerOCR(imageDataUrl) {
     const mlKitFullPromise = runNativeMLKitOCR(imageDataUrl, 4500);
     const regions = detectOdometerRegionsCV(analysis.srcCanvas);
     const worker = await getOcrDigitWorker();
+    const mlKitFullRes = await mlKitFullPromise;
+    let mlKitFullParsed = null;
+    if (mlKitFullRes.ok && mlKitFullRes.text) {
+      mlKitFullParsed = extractDetailedOdometerFromText(mlKitFullRes.text, false);
+    }
 
     if (statusText) statusText.innerText = "Reading isolated odometer digits...";
 
@@ -7880,21 +7814,23 @@ async function runOdometerOCR(imageDataUrl) {
     if (worker && regions.length > 0) {
       // Evaluate Top 1 tight & expanded boxes first, then Top 2 if uncertain
       const evalQueue = [];
-      evalQueue.push({ regionIdx: 0, box: regions[0].tight, mlk: true });
-      evalQueue.push({ regionIdx: 0, box: regions[0].expanded, mlk: false });
+      evalQueue.push({ regionIdx: 0, box: regions[0].tight, mlk: false });
+      evalQueue.push({ regionIdx: 0, box: regions[0].expanded, mlk: true });
       if (regions[1]) {
-        evalQueue.push({ regionIdx: 1, box: regions[1].tight, mlk: false });
+        evalQueue.push({ regionIdx: 1, box: regions[1].expanded, mlk: false });
       }
 
       for (const item of evalQueue) {
         if (item.regionIdx === 1 && bestPick && bestPick.confidence >= 78) break;
         const sr = await recognizeDigitCropDualEngine(worker, analysis.srcCanvas, item.box, item.mlk);
-        const sel = buildOdometerCandidates(sr);
+        const sel = buildOdometerCandidates(sr, mlKitFullParsed);
         stripEvaluations.push({ sr, sel });
         if (sel) {
           const scorePick = (p, s) => {
-            const len = s.fractionalDetected ? (s.splitMain || '').length : String(p.primaryValue).replace('.', '').length;
-            return (s.fractionalDetected ? 35 : 0) + Math.min(6, len) * 14 + (p.confidence || 0) * 0.4;
+            const digitsLen = s.fractionalDetected && s.splitMain ? s.splitMain.length : String(p.primaryValue).replace('.', '').length;
+            const hasFracBoost = s.fractionalDetected && s.fracCandidates && s.fracCandidates.length > 0 ? 30 : 0;
+            const mlkBoost = s.mlKitCropParsed && Math.floor(p.primaryValue) === Math.floor(s.mlKitCropParsed.numericValue) ? 20 : 0;
+            return hasFracBoost + mlkBoost + Math.min(6, digitsLen) * 15 + (p.confidence || 0) * 0.4;
           };
           if (!bestPick || scorePick(sel, sr) > scorePick(bestPick, bestStrip)) {
             bestPick = sel;
@@ -7902,12 +7838,6 @@ async function runOdometerOCR(imageDataUrl) {
           }
         }
       }
-    }
-
-    const mlKitFullRes = await mlKitFullPromise;
-    let mlKitFullParsed = null;
-    if (mlKitFullRes.ok && mlKitFullRes.text) {
-      mlKitFullParsed = extractDetailedOdometerFromText(mlKitFullRes.text, false);
     }
 
     // Full-frame fallback ONLY when CV crops failed to locate a high-confidence odometer
@@ -7975,7 +7905,7 @@ async function runOdometerOCR(imageDataUrl) {
     const confidence = bestPick ? Number(bestPick.confidence || 0) : 0;
     const detectedReading = bestPick ? bestPick.primaryValue : null;
     const cropPreviewUrl = bestStrip ? bestStrip.cropPreviewUrl : null;
-    const lowQuality = !detectedReading || analysis.isVeryBlurry || confidence < 45;
+    const lowQuality = !detectedReading || confidence < 45 || (analysis.isVeryBlurry && confidence < 78);
 
     let qualityNote = null;
     if (detectedReading && !lowQuality && !bestPick.uncertainFraction) {
