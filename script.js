@@ -6043,7 +6043,7 @@ function initCarTrackingModule() {
       .onSnapshot(snapshot => {
         const cloudVehicles = [];
         snapshot.forEach(doc => {
-          cloudVehicles.push({ id: doc.id, ...doc.data() });
+          cloudVehicles.push({ ...doc.data(), id: doc.id });
         });
         if (cloudVehicles.length > 0) {
           userVehicles = cloudVehicles;
@@ -6055,6 +6055,7 @@ function initCarTrackingModule() {
           }
           updateVehicleUI();
           populateVehicleSelectDropdowns();
+          calculateCarMetrics();
         }
       }, err => {
         console.warn("Vehicles cloud sync notice (using local offline cache):", err.message);
@@ -6069,7 +6070,7 @@ function initCarTrackingModule() {
       .onSnapshot(snapshot => {
         const cloudFuel = [];
         snapshot.forEach(doc => {
-          cloudFuel.push({ id: doc.id, ...doc.data() });
+          cloudFuel.push({ ...doc.data(), id: doc.id });
         });
         if (cloudFuel.length > 0) {
           carFuelRecords = cloudFuel;
@@ -6088,7 +6089,7 @@ function initCarTrackingModule() {
       .onSnapshot(snapshot => {
         const cloudEarnings = [];
         snapshot.forEach(doc => {
-          cloudEarnings.push({ id: doc.id, ...doc.data() });
+          cloudEarnings.push({ ...doc.data(), id: doc.id });
         });
         if (cloudEarnings.length > 0) {
           carEarningsRecords = cloudEarnings;
@@ -6107,7 +6108,7 @@ function initCarTrackingModule() {
       .onSnapshot(snapshot => {
         const cloudExpenses = [];
         snapshot.forEach(doc => {
-          cloudExpenses.push({ id: doc.id, ...doc.data() });
+          cloudExpenses.push({ ...doc.data(), id: doc.id });
         });
         if (cloudExpenses.length > 0) {
           carExpensesRecords = cloudExpenses;
@@ -6126,7 +6127,7 @@ function initCarTrackingModule() {
       .onSnapshot(snapshot => {
         const cloudMaint = [];
         snapshot.forEach(doc => {
-          cloudMaint.push({ id: doc.id, ...doc.data() });
+          cloudMaint.push({ ...doc.data(), id: doc.id });
         });
         if (cloudMaint.length > 0) {
           carMaintenanceRecords = cloudMaint;
@@ -6203,14 +6204,14 @@ function updateVehicleUI() {
       settingsList.innerHTML = '<p class="settings-desc">No vehicles configured yet.</p>';
     } else {
       settingsList.innerHTML = userVehicles.map(v => `
-        <div class="settings-row-control" style="margin-bottom: 8px;">
+        <div class="settings-row-control settings-veh-row">
           <div>
-            <strong style="color: #f8fafc; font-size: 0.88rem;">${escapeHtml(v.name || v.model)}</strong>
-            <span style="font-size: 0.75rem; color: #94a3b8; display: block;">${escapeHtml(v.regNumber || '')} (${v.year}) • ${v.fuelType} (${v.tankCapacity}L)</span>
+            <strong class="car-list-title">${escapeHtml(v.name || v.model)}</strong>
+            <span class="car-list-sub">${escapeHtml(v.regNumber || '')} (${v.year}) &bull; ${v.fuelType} (${v.tankCapacity}L)</span>
           </div>
           <div style="display: flex; gap: 6px;">
-            <button type="button" class="btn-input-scan" onclick="editVehicle('${v.id}')"><i class="fa-solid fa-pen"></i></button>
-            <button type="button" class="btn-input-scan" style="color: #F87171; border-color: rgba(239, 68, 68, 0.4);" onclick="deleteVehicle('${v.id}')"><i class="fa-solid fa-trash"></i></button>
+            <button type="button" class="btn-input-scan" onclick="editVehicle('${v.id}')" title="Edit Vehicle"><i class="fa-solid fa-pen"></i></button>
+            <button type="button" class="btn-input-scan btn-car-delete-sm" onclick="deleteVehicle('${v.id}')" title="Delete Vehicle"><i class="fa-solid fa-trash"></i></button>
           </div>
         </div>
       `).join('');
@@ -6337,21 +6338,23 @@ async function saveVehicleProfile() {
     updatedAt: new Date().toISOString()
   };
 
+  let newCarRef = null;
   // Immediate Local Cache update
   if (editId) {
     const idx = userVehicles.findIndex(v => v.id === editId);
     if (idx !== -1) {
       userVehicles[idx] = { ...userVehicles[idx], ...payload };
+      if (activeVehicleId === editId) activeVehicle = userVehicles[idx];
     }
   } else {
-    const newCar = {
+    newCarRef = {
       id: 'car_' + Date.now(),
       ...payload,
       createdAt: new Date().toISOString()
     };
-    userVehicles.unshift(newCar);
-    activeVehicleId = newCar.id;
-    activeVehicle = newCar;
+    userVehicles.unshift(newCarRef);
+    activeVehicleId = newCarRef.id;
+    activeVehicle = newCarRef;
   }
 
   saveLocalCarData('vehicles', userVehicles);
@@ -6364,15 +6367,24 @@ async function saveVehicleProfile() {
   // Cloud Firestore Sync in background
   try {
     if (editId) {
-      await db.collection('users').doc(currentUser.uid).collection('vehicles').doc(editId).update({
+      await db.collection('users').doc(currentUser.uid).collection('vehicles').doc(editId).set({
         ...payload,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-    } else {
-      await db.collection('users').doc(currentUser.uid).collection('vehicles').add({
+      }, { merge: true });
+    } else if (newCarRef) {
+      const docRef = await db.collection('users').doc(currentUser.uid).collection('vehicles').add({
         ...payload,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
+      const oldId = newCarRef.id;
+      newCarRef.id = docRef.id;
+      if (activeVehicleId === oldId) {
+        activeVehicleId = docRef.id;
+        localStorage.setItem('smartflow_active_car_' + currentUser.uid, docRef.id);
+      }
+      saveLocalCarData('vehicles', userVehicles);
+      updateVehicleUI();
+      populateVehicleSelectDropdowns();
     }
   } catch (err) {
     console.warn("Cloud vehicle save notice (saved locally):", err.message);
@@ -6488,12 +6500,14 @@ async function saveCarFuelEntry() {
 
   // Cloud Firestore Sync in background
   try {
+    const { id: _tempId, ...cloudFuelData } = newFuelRecord;
     const docRef = await db.collection('users').doc(currentUser.uid).collection('car_fuel').add({
-      ...newFuelRecord,
+      ...cloudFuelData,
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
     newFuelRecord.id = docRef.id;
     saveLocalCarData('fuel', carFuelRecords);
+    renderCarFuelHistory();
   } catch (err) {
     console.warn("Cloud fuel save notice (saved locally):", err.message);
   }
@@ -6705,17 +6719,23 @@ function retryOdometerScan() {
   const previewContainer = document.getElementById('ocrPreviewContainer');
   const statusBar = document.getElementById('ocrStatusBar');
   const confirmBox = document.getElementById('ocrConfirmationBox');
+  const qualityWarning = document.getElementById('ocrQualityWarning');
+  const lowerWarning = document.getElementById('ocrWarningLowerReading');
   const previewImg = document.getElementById('ocrPreviewImg');
   const camInput = document.getElementById('odometerCameraInput');
   const galInput = document.getElementById('odometerGalleryInput');
+  const confirmedInput = document.getElementById('ocrConfirmedValue');
 
   if (placeholder) placeholder.style.display = 'block';
   if (previewContainer) previewContainer.style.display = 'none';
   if (statusBar) statusBar.style.display = 'none';
   if (confirmBox) confirmBox.style.display = 'none';
+  if (qualityWarning) qualityWarning.style.display = 'none';
+  if (lowerWarning) lowerWarning.style.display = 'none';
   if (previewImg) previewImg.src = '';
   if (camInput) camInput.value = '';
   if (galInput) galInput.value = '';
+  if (confirmedInput) confirmedInput.value = '';
 }
 
 window.handleNativeOdometerPhoto = function (dataUrl) {
@@ -6729,6 +6749,27 @@ window.handleNativeOdometerPhoto = function (dataUrl) {
   if (previewImg) previewImg.src = dataUrl;
 
   runOdometerOCR(dataUrl);
+};
+
+window.onNativeCameraCancelled = function () {
+  const statusBar = document.getElementById('ocrStatusBar');
+  if (statusBar) statusBar.style.display = 'none';
+  showToast("Camera capture cancelled. You can retry, pick from gallery, or type manually.", "info");
+};
+
+window.onNativeCameraError = function (code, message) {
+  const statusBar = document.getElementById('ocrStatusBar');
+  const confirmBox = document.getElementById('ocrConfirmationBox');
+  const qualityWarning = document.getElementById('ocrQualityWarning');
+  const qualityText = document.getElementById('ocrQualityWarningText');
+  const confirmedInput = document.getElementById('ocrConfirmedValue');
+
+  if (statusBar) statusBar.style.display = 'none';
+  showToast(message || "Camera unavailable. Use Choose Photo or type reading manually.", "warning");
+  if (confirmBox) confirmBox.style.display = 'block';
+  if (qualityWarning) qualityWarning.style.display = 'flex';
+  if (qualityText) qualityText.innerText = message || "Camera unavailable. Enter reading manually or choose from gallery.";
+  if (confirmedInput) confirmedInput.focus();
 };
 
 function triggerOdometerCamera() {
@@ -6766,87 +6807,263 @@ function handleOdometerImageSelected(input) {
 
     runOdometerOCR(dataUrl);
   };
+  reader.onerror = function () {
+    showToast("Failed to read selected image file.", "error");
+  };
   reader.readAsDataURL(file);
+}
+
+/**
+ * Analyze image quality (brightness, contrast, edge sharpness) and create
+ * a grayscale contrast-enhanced version to improve LCD & analog OCR accuracy.
+ */
+function analyzeAndPreprocessOdometerImage(imageDataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = function () {
+      try {
+        const maxDim = 1200;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+        const len = data.length;
+        const gray = new Float32Array(w * h);
+
+        let sum = 0;
+        let minL = 255;
+        let maxL = 0;
+        for (let i = 0, p = 0; i < len; i += 4, p++) {
+          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          gray[p] = lum;
+          sum += lum;
+          if (lum < minL) minL = lum;
+          if (lum > maxL) maxL = lum;
+        }
+        const mean = sum / (w * h);
+
+        let varSum = 0;
+        let edgeSum = 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            const d = gray[idx] - mean;
+            varSum += d * d;
+            if (x > 0 && y > 0) {
+              edgeSum += Math.abs(gray[idx] - gray[idx - 1]) + Math.abs(gray[idx] - gray[idx - w]);
+            }
+          }
+        }
+        const stdDev = Math.sqrt(varSum / (w * h));
+        const avgEdge = edgeSum / Math.max(1, (w - 1) * (h - 1));
+
+        const isTooDark = mean < 15 && stdDev < 12;
+        const isTooBright = mean > 246 && stdDev < 10;
+        const isVeryBlurry = stdDev < 10 || avgEdge < 4.5;
+
+        // Contrast stretch into clean grayscale canvas for Tesseract
+        const range = Math.max(20, maxL - minL);
+        for (let i = 0, p = 0; i < len; i += 4, p++) {
+          let norm = ((gray[p] - minL) / range) * 255;
+          // Mild S-curve contrast boost
+          norm = norm < 128 ? (norm * norm) / 128 : 255 - ((255 - norm) * (255 - norm)) / 128;
+          const v = Math.max(0, Math.min(255, Math.round(norm)));
+          data[i] = v;
+          data[i + 1] = v;
+          data[i + 2] = v;
+        }
+        ctx.putImageData(imgData, 0, 0);
+
+        resolve({
+          enhancedUrl: canvas.toDataURL('image/png'),
+          isTooDark,
+          isTooBright,
+          isVeryBlurry,
+          mean: Math.round(mean),
+          stdDev: Math.round(stdDev * 10) / 10,
+          avgEdge: Math.round(avgEdge * 10) / 10
+        });
+      } catch (err) {
+        resolve({ enhancedUrl: imageDataUrl, isTooDark: false, isTooBright: false, isVeryBlurry: false });
+      }
+    };
+    img.onerror = function () {
+      resolve({ enhancedUrl: imageDataUrl, isTooDark: false, isTooBright: false, isVeryBlurry: false, invalidImage: true });
+    };
+    img.src = imageDataUrl;
+  });
+}
+
+function extractOdometerReadingFromText(rawText) {
+  if (!rawText) return null;
+  // Normalize comma-separated mileage (e.g. 045,280 -> 045280) and decimal tenths (45280.4 -> 45280)
+  let normalized = rawText
+    .replace(/(\d)[,\s](\d{3})\b/g, '$1$2')
+    .replace(/(\d{4,6})\.\d\b/g, '$1');
+
+  // Fix common single-letter lookalikes inside digit sequences (e.g. O4528O -> 045280, l2400 -> 12400)
+  normalized = normalized.replace(/[OQoD](?=\d)|(?<=\d)[OQoD]/g, '0')
+    .replace(/[Il|](?=\d)|(?<=\d)[Il|]/g, '1');
+
+  const matches = normalized.match(/\b\d{4,7}\b/g);
+  if (matches && matches.length > 0) {
+    const nonYears = matches.filter(m => {
+      const val = parseInt(m, 10);
+      return (val < 2018 || val > 2035) && val > 0;
+    });
+    const candidates = nonYears.length > 0 ? nonYears : matches;
+    // Prefer 5-6 digit readings (typical km clusters) if available
+    const fiveOrSix = candidates.filter(c => c.length >= 5 && c.length <= 6);
+    if (fiveOrSix.length > 0) return parseInt(fiveOrSix[0], 10);
+    return parseInt(candidates[0], 10);
+  }
+
+  const fallbackMatches = normalized.match(/\d{3,7}/g);
+  if (fallbackMatches && fallbackMatches.length > 0) {
+    const val = parseInt(fallbackMatches[0], 10);
+    return val > 0 ? val : null;
+  }
+  return null;
+}
+
+function updateOdometerLowerWarning(val) {
+  const warningLower = document.getElementById('ocrWarningLowerReading');
+  const warningLowerText = document.getElementById('ocrWarningLowerText');
+  const latestOdo = getLatestVehicleOdometer(activeVehicleId);
+  const numVal = parseInt(val, 10);
+  if (numVal && latestOdo > 0 && numVal < latestOdo) {
+    if (warningLower) warningLower.style.display = 'flex';
+    if (warningLowerText) {
+      warningLowerText.innerText = `Reading (${numVal.toLocaleString()} km) is lower than last recorded odometer (${latestOdo.toLocaleString()} km). Verify before saving.`;
+    }
+  } else if (warningLower) {
+    warningLower.style.display = 'none';
+  }
 }
 
 async function runOdometerOCR(imageDataUrl) {
   const statusBar = document.getElementById('ocrStatusBar');
   const statusText = document.getElementById('ocrStatusText');
+  const scanLine = document.getElementById('ocrScanLine');
   const confirmBox = document.getElementById('ocrConfirmationBox');
+  const confirmHeader = document.getElementById('ocrConfirmHeader');
+  const confirmTitle = document.getElementById('ocrConfirmTitle');
   const confirmedInput = document.getElementById('ocrConfirmedValue');
-  const warningLower = document.getElementById('ocrWarningLowerReading');
-  const warningLowerText = document.getElementById('ocrWarningLowerText');
+  const qualityWarning = document.getElementById('ocrQualityWarning');
+  const qualityText = document.getElementById('ocrQualityWarningText');
 
   if (statusBar) statusBar.style.display = 'flex';
-  if (statusText) statusText.innerText = "Initializing OCR Engine...";
+  if (scanLine) scanLine.style.display = 'block';
+  if (confirmBox) confirmBox.style.display = 'none';
+  if (qualityWarning) qualityWarning.style.display = 'none';
+  if (statusText) statusText.innerText = "Inspecting image clarity...";
 
   if (typeof Tesseract === 'undefined') {
     if (statusBar) statusBar.style.display = 'none';
+    if (scanLine) scanLine.style.display = 'none';
     showToast("OCR engine offline. Please type odometer reading manually.", "warning");
     if (confirmBox) confirmBox.style.display = 'block';
+    if (qualityWarning) qualityWarning.style.display = 'flex';
+    if (qualityText) qualityText.innerText = "OCR engine offline or unavailable. Enter your odometer digits manually below.";
     if (confirmedInput) confirmedInput.focus();
     return;
   }
 
   try {
-    if (statusText) statusText.innerText = "Analyzing odometer image...";
+    const analysis = await analyzeAndPreprocessOdometerImage(imageDataUrl);
+    if (analysis.invalidImage) {
+      throw new Error("Could not decode selected image.");
+    }
 
-    const result = await Tesseract.recognize(
-      imageDataUrl,
-      'eng',
-      {
-        logger: m => {
-          if (statusText && m.status === 'recognizing text') {
-            const pct = Math.round((m.progress || 0) * 100);
-            statusText.innerText = `Recognizing cluster text: ${pct}%`;
-          }
+    if (analysis.isTooDark || analysis.isTooBright) {
+      if (statusBar) statusBar.style.display = 'none';
+      if (scanLine) scanLine.style.display = 'none';
+      if (confirmBox) confirmBox.style.display = 'block';
+      if (confirmHeader) confirmHeader.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber"></i> <strong>Unclear Odometer Photo</strong>';
+      if (qualityWarning) qualityWarning.style.display = 'flex';
+      if (qualityText) {
+        qualityText.innerText = analysis.isTooDark
+          ? "Photo is too dark to read cluster digits. Retake in good lighting or enter manually."
+          : "Photo is overexposed/blank. Retake photo or enter reading manually.";
+      }
+      if (confirmedInput) {
+        confirmedInput.value = '';
+        confirmedInput.focus();
+      }
+      showToast("Photo too dark/blank to scan digits reliably.", "warning");
+      return;
+    }
+
+    if (statusText) statusText.innerText = "Running Tesseract OCR...";
+
+    const runPass = (srcUrl) => Tesseract.recognize(srcUrl, 'eng', {
+      logger: m => {
+        if (statusText && m.status === 'recognizing text') {
+          const pct = Math.round((m.progress || 0) * 100);
+          statusText.innerText = `Recognizing cluster text: ${pct}%`;
         }
       }
-    );
+    });
+
+    // Run OCR on enhanced contrast image first; fallback to original if unreadable
+    let result = await runPass(analysis.enhancedUrl);
+    let detectedReading = extractOdometerReadingFromText(result.data.text || '');
+    let confidence = Number(result.data.confidence || 0);
+
+    if ((!detectedReading || confidence < 50) && analysis.enhancedUrl !== imageDataUrl) {
+      if (statusText) statusText.innerText = "Retrying on original photo...";
+      const rawRes = await runPass(imageDataUrl);
+      const rawReading = extractOdometerReadingFromText(rawRes.data.text || '');
+      const rawConf = Number(rawRes.data.confidence || 0);
+      if (rawReading && (!detectedReading || rawConf >= confidence)) {
+        detectedReading = rawReading;
+        confidence = rawConf;
+      }
+    }
 
     if (statusBar) statusBar.style.display = 'none';
-
-    const rawText = result.data.text || '';
-    const matches = rawText.match(/\b\d{4,7}\b/g);
-    let detectedReading = null;
-
-    if (matches && matches.length > 0) {
-      const nonYears = matches.filter(m => {
-        const val = parseInt(m, 10);
-        return val < 2020 || val > 2030;
-      });
-      const candidates = nonYears.length > 0 ? nonYears : matches;
-      detectedReading = parseInt(candidates[0], 10);
-    } else {
-      const fallbackMatches = rawText.match(/\d{3,}/g);
-      if (fallbackMatches && fallbackMatches.length > 0) {
-        detectedReading = parseInt(fallbackMatches[0], 10);
-      }
-    }
-
+    if (scanLine) scanLine.style.display = 'none';
     if (confirmBox) confirmBox.style.display = 'block';
+
     if (confirmedInput) {
       confirmedInput.value = detectedReading ? detectedReading : '';
-      if (!detectedReading) {
-        showToast("Could not confidently detect digits. Please verify or type below.", "info");
-      }
+      confirmedInput.oninput = () => updateOdometerLowerWarning(confirmedInput.value);
     }
 
-    const latestOdo = getLatestVehicleOdometer(activeVehicleId);
-    if (detectedReading && latestOdo > 0 && detectedReading < latestOdo) {
-      if (warningLower) warningLower.style.display = 'flex';
-      if (warningLowerText) {
-        warningLowerText.innerText = `Detected reading (${detectedReading.toLocaleString()} km) is lower than your last recorded odometer (${latestOdo.toLocaleString()} km).`;
-      }
+    const lowQuality = analysis.isVeryBlurry || confidence < 45 || !detectedReading;
+    if (detectedReading && !lowQuality) {
+      if (confirmHeader) confirmHeader.innerHTML = `<i class="fa-solid fa-circle-check text-emerald"></i> <strong>Detected Odometer Reading (${Math.round(confidence)}% match)</strong>`;
+      if (qualityWarning) qualityWarning.style.display = 'none';
+    } else if (detectedReading && lowQuality) {
+      if (confirmHeader) confirmHeader.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber"></i> <strong>Low-Confidence Reading</strong>';
+      if (qualityWarning) qualityWarning.style.display = 'flex';
+      if (qualityText) qualityText.innerText = `Blurry/low-contrast cluster (${Math.round(confidence)}% confidence). Please verify digits or retake.`;
+      showToast("Low image clarity — verify digits carefully before saving.", "warning");
     } else {
-      if (warningLower) warningLower.style.display = 'none';
+      if (confirmHeader) confirmHeader.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber"></i> <strong>Digits Not Detected</strong>';
+      if (qualityWarning) qualityWarning.style.display = 'flex';
+      if (qualityText) qualityText.innerText = "Could not detect clear odometer numbers. Please retake a closer photo or type reading manually.";
+      showToast("Could not detect odometer digits. Please enter manually.", "warning");
     }
+
+    updateOdometerLowerWarning(detectedReading);
 
   } catch (err) {
     console.error("OCR Processing Error:", err);
     if (statusBar) statusBar.style.display = 'none';
-    showToast("OCR scan error. Please type odometer reading manually.", "warning");
+    if (scanLine) scanLine.style.display = 'none';
+    showToast("OCR scan failed. You can type odometer reading manually.", "warning");
     if (confirmBox) confirmBox.style.display = 'block';
+    if (qualityWarning) qualityWarning.style.display = 'flex';
+    if (qualityText) qualityText.innerText = "OCR processing error (" + (err?.message || 'offline') + "). Type reading manually below.";
   }
 }
 
@@ -6855,40 +7072,97 @@ function applyOdometerOCRResult() {
   const val = parseInt(confirmedInput?.value, 10);
   const targetId = document.getElementById('ocrTargetInputId')?.value || 'fuelOdometer';
 
-  if (!val || isNaN(val)) {
+  if (!val || isNaN(val) || val <= 0) {
     showToast("Please enter or confirm a valid odometer reading", "error");
     return;
+  }
+
+  // Navigate to the corresponding tab if opened from Home Dashboard
+  if (targetId === 'fuelOdometer' && currentActiveCarTab !== 'carFuel') {
+    switchCarNavTab('carFuel');
+  } else if (targetId === 'carExpOdometer' && currentActiveCarTab !== 'carExpenses') {
+    switchCarNavTab('carExpenses');
+  } else if (targetId === 'maintOdometer' && currentActiveCarTab !== 'carMaintenance') {
+    switchCarNavTab('carMaintenance');
   }
 
   const targetInput = document.getElementById(targetId);
   if (targetInput) {
     targetInput.value = val;
-    targetInput.dispatchEvent(new Event('input'));
-    showToast(`Odometer set to ${val.toLocaleString()} km`, "success");
+    targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+    targetInput.dispatchEvent(new Event('change', { bubbles: true }));
+    showToast(`Odometer ${val.toLocaleString()} km filled into form`, "success");
+    setTimeout(() => {
+      targetInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetInput.focus();
+    }, 150);
   }
 
   closeOdometerScanner();
 }
 
+async function saveOdometerDirectToVehicle() {
+  if (!currentUser || !activeVehicle) {
+    showToast("Please select a vehicle first", "error");
+    return;
+  }
+
+  const confirmedInput = document.getElementById('ocrConfirmedValue');
+  const val = parseInt(confirmedInput?.value, 10);
+  if (!val || isNaN(val) || val <= 0) {
+    showToast("Please enter a valid odometer reading", "error");
+    return;
+  }
+
+  const idx = userVehicles.findIndex(v => v.id === activeVehicleId);
+  const updatedAt = new Date().toISOString();
+  activeVehicle.latestOdometer = val;
+  activeVehicle.updatedAt = updatedAt;
+  if (idx !== -1) {
+    userVehicles[idx] = { ...userVehicles[idx], latestOdometer: val, updatedAt };
+  }
+
+  saveLocalCarData('vehicles', userVehicles);
+  updateVehicleUI();
+  calculateCarMetrics();
+  closeOdometerScanner();
+  showToast(`Car odometer saved & dashboard updated to ${val.toLocaleString()} km!`, "success");
+
+  try {
+    if (activeVehicleId && !activeVehicleId.startsWith('car_')) {
+      await db.collection('users').doc(currentUser.uid).collection('vehicles').doc(activeVehicleId).set({
+        latestOdometer: val,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+    }
+  } catch (err) {
+    console.warn("Cloud odometer update notice (saved locally):", err.message);
+  }
+}
+
 function getLatestVehicleOdometer(vehicleId) {
   let highest = 0;
-  if (activeVehicle && activeVehicle.initialOdometer) {
-    highest = activeVehicle.initialOdometer;
+  const targetVeh = userVehicles.find(v => v.id === vehicleId) || activeVehicle;
+  if (targetVeh && targetVeh.initialOdometer) {
+    highest = Math.max(highest, Number(targetVeh.initialOdometer) || 0);
+  }
+  if (targetVeh && targetVeh.latestOdometer) {
+    highest = Math.max(highest, Number(targetVeh.latestOdometer) || 0);
   }
 
   carFuelRecords.forEach(r => {
-    if ((!vehicleId || r.vehicleId === vehicleId) && r.odometer > highest) {
-      highest = r.odometer;
+    if ((!vehicleId || r.vehicleId === vehicleId) && Number(r.odometer) > highest) {
+      highest = Number(r.odometer);
     }
   });
   carExpensesRecords.forEach(r => {
-    if ((!vehicleId || r.vehicleId === vehicleId) && r.odometer > highest) {
-      highest = r.odometer;
+    if ((!vehicleId || r.vehicleId === vehicleId) && Number(r.odometer) > highest) {
+      highest = Number(r.odometer);
     }
   });
   carMaintenanceRecords.forEach(r => {
-    if ((!vehicleId || r.vehicleId === vehicleId) && r.serviceOdometer > highest) {
-      highest = r.serviceOdometer;
+    if ((!vehicleId || r.vehicleId === vehicleId) && Number(r.serviceOdometer) > highest) {
+      highest = Number(r.serviceOdometer);
     }
   });
 
@@ -6969,12 +7243,14 @@ async function saveCarEarningsEntry() {
 
   // Cloud Firestore Sync in background
   try {
+    const { id: _tempEarnId, ...cloudEarnData } = newEarnRecord;
     const docRef = await db.collection('users').doc(currentUser.uid).collection('car_earnings').add({
-      ...newEarnRecord,
+      ...cloudEarnData,
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
     newEarnRecord.id = docRef.id;
     saveLocalCarData('earnings', carEarningsRecords);
+    renderCarEarningsHistory();
   } catch (err) {
     console.warn("Cloud earnings save notice (saved locally):", err.message);
   }
@@ -7121,12 +7397,14 @@ async function saveCarExpenseEntry() {
 
   // Cloud Firestore Sync in background
   try {
+    const { id: _tempExpId, ...cloudExpData } = newExpRecord;
     const docRef = await db.collection('users').doc(currentUser.uid).collection('car_expenses').add({
-      ...newExpRecord,
+      ...cloudExpData,
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
     newExpRecord.id = docRef.id;
     saveLocalCarData('expenses', carExpensesRecords);
+    renderCarExpensesHistory();
   } catch (err) {
     console.warn("Cloud expense save notice (saved locally):", err.message);
   }
@@ -7277,17 +7555,23 @@ async function saveCarMaintenanceEntry() {
 
   // Cloud Firestore Sync in background
   try {
+    const { id: _tempMaintId, ...cloudMaintData } = newMaintRecord;
     const docRef = await db.collection('users').doc(currentUser.uid).collection('car_maintenance').add({
-      ...newMaintRecord,
+      ...cloudMaintData,
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
     newMaintRecord.id = docRef.id;
     saveLocalCarData('maintenance', carMaintenanceRecords);
+    renderCarMaintenanceHistory();
 
-    await db.collection('users').doc(currentUser.uid).collection('car_expenses').add({
-      ...autoExp,
+    const { id: _tempAutoExpId, ...cloudAutoExpData } = autoExp;
+    const expDocRef = await db.collection('users').doc(currentUser.uid).collection('car_expenses').add({
+      ...cloudAutoExpData,
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
+    autoExp.id = expDocRef.id;
+    saveLocalCarData('expenses', carExpensesRecords);
+    renderCarExpensesHistory();
   } catch (err) {
     console.warn("Cloud maintenance save notice (saved locally):", err.message);
   }
@@ -7408,15 +7692,15 @@ function updateMaintenanceAlerts() {
     }
 
     reminderCards.push(`
-      <div class="car-card" style="margin-bottom: 10px; padding: 12px 14px;">
-        <div style="display: flex; align-items: center; justify-content: space-between;">
+      <div class="car-card maint-rem-card">
+        <div class="maint-rem-row">
           <div style="display: flex; align-items: center; gap: 10px;">
             <div class="sheet-icon ${isOverdue ? 'bg-purple' : (isUpcoming ? 'bg-gold' : 'bg-cyan')}" style="width: 34px; height: 34px; font-size: 1rem;">
               <i class="fa-solid ${std.icon}"></i>
             </div>
             <div>
-              <strong style="font-size: 0.88rem; color: #f8fafc;">${std.name}</strong>
-              <span style="font-size: 0.72rem; color: #94a3b8; display: block;">Every ${std.interval.toLocaleString()} km • Last: ${lastKm.toLocaleString()} km</span>
+              <strong class="car-list-title">${std.name}</strong>
+              <span class="car-list-sub">Every ${std.interval.toLocaleString()} km &bull; Last: ${lastKm.toLocaleString()} km</span>
             </div>
           </div>
           <div>
@@ -7479,31 +7763,38 @@ function calculateCarMetrics() {
   const initialOdo = activeVehicle?.initialOdometer || 0;
   const totalDistance = Math.max(0, currentOdo - initialOdo);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const currentMonthPrefix = new Date().toISOString().slice(0, 7);
+  const now = new Date();
+  const isToday = carOverviewFilter === 'today';
+  const matchesOverviewPeriod = (isoDate) => {
+    if (!isoDate) return false;
+    const d = new Date(isoDate);
+    if (isNaN(d.getTime())) return false;
+    if (isToday) {
+      return d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate();
+    }
+    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  };
 
   const fuelList = carFuelRecords.filter(r => !activeVehicleId || r.vehicleId === activeVehicleId);
   const earnList = carEarningsRecords.filter(r => !activeVehicleId || r.vehicleId === activeVehicleId);
   const expList = carExpensesRecords.filter(r => !activeVehicleId || r.vehicleId === activeVehicleId);
 
-  // Active filter sums (Today vs Month)
-  const isToday = carOverviewFilter === 'today';
-  const dateMatch = isToday ? todayStr : currentMonthPrefix;
-
   const filterEarnings = earnList
-    .filter(r => r.date && r.date.startsWith(dateMatch))
+    .filter(r => matchesOverviewPeriod(r.date))
     .reduce((sum, r) => sum + (Number(r.netEarnings) || 0), 0);
 
   const filterRides = earnList
-    .filter(r => r.date && r.date.startsWith(dateMatch))
+    .filter(r => matchesOverviewPeriod(r.date))
     .reduce((sum, r) => sum + (Number(r.ridesCount) || 1), 0);
 
   const filterFuelCost = fuelList
-    .filter(r => r.date && r.date.startsWith(dateMatch))
+    .filter(r => matchesOverviewPeriod(r.date))
     .reduce((sum, r) => sum + (Number(r.totalAmount) || 0), 0);
 
   const filterOtherExpenses = expList
-    .filter(r => r.date && r.date.startsWith(dateMatch))
+    .filter(r => matchesOverviewPeriod(r.date))
     .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
 
   const filterTotalExpenses = filterFuelCost + filterOtherExpenses;
@@ -7528,11 +7819,14 @@ function calculateCarMetrics() {
   let dailyAvgKm = '--';
   let monthlyAvgKm = '--';
   if (fuelList.length > 1) {
-    const oldestDate = new Date(fuelList[fuelList.length - 1].date);
-    const newestDate = new Date(fuelList[0].date);
-    const diffDays = Math.max(1, Math.round((newestDate - oldestDate) / (1000 * 60 * 60 * 24)));
-    dailyAvgKm = (totalDistance / diffDays).toFixed(1) + ' km/day';
-    monthlyAvgKm = ((totalDistance / diffDays) * 30).toFixed(0) + ' km/mo';
+    const dated = fuelList.map(r => new Date(r.date).getTime()).filter(t => !isNaN(t));
+    if (dated.length > 1) {
+      const oldestMs = Math.min(...dated);
+      const newestMs = Math.max(...dated);
+      const diffDays = Math.max(1, Math.round((newestMs - oldestMs) / (1000 * 60 * 60 * 24)));
+      dailyAvgKm = (totalDistance / diffDays).toFixed(1) + ' km/day';
+      monthlyAvgKm = ((totalDistance / diffDays) * 30).toFixed(0) + ' km/mo';
+    }
   }
 
   // --- Populate Financial Overview Elements ---
@@ -7646,7 +7940,6 @@ function renderCarRecentActivity() {
   container.innerHTML = recent.map(act => {
     const dStr = act.date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
     const tStr = act.date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const sign = act.isExpense ? '−' : '+';
     const sign = act.isExpense ? '-' : '+';
     const color = act.isExpense ? '#F87171' : '#34D399';
 
@@ -7657,8 +7950,8 @@ function renderCarRecentActivity() {
             <i class="fa-solid ${act.icon}"></i>
           </div>
           <div>
-            <strong style="font-size: 0.84rem; color: #f8fafc; display: block;">${escapeHtml(act.title)}</strong>
-            <span style="font-size: 0.7rem; color: #94a3b8;">${dStr} at ${tStr}</span>
+            <strong class="car-list-title">${escapeHtml(act.title)}</strong>
+            <span class="car-list-sub">${dStr} at ${tStr}</span>
           </div>
         </div>
         <div class="recent-act-right">

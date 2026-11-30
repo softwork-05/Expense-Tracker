@@ -2612,24 +2612,18 @@
             <i class="fa-solid fa-tachometer-alt ocr-big-icon"></i>
             <p>Capture or upload a clear photo of your car's odometer dashboard.</p>
             <div class="ocr-action-buttons">
-              <!-- Capture via Camera (Universal Android + iOS Safari Support) -->
-              <label for="odometerCameraInput" class="btn-ocr-action btn-ocr-camera">
-                <!-- Capture via Camera (Direct Android Hardware Camera + iOS Safari Fallback) -->
-                <button type="button" class="btn-ocr-action btn-ocr-camera" onclick="triggerOdometerCamera()">
-                  <i class="fa-solid fa-camera"></i>
-                  <span>Take Photo</span>
-              </label>
+              <!-- Capture via Camera (Direct Android Hardware Camera + iOS Safari capture="environment") -->
+              <button type="button" class="btn-ocr-action btn-ocr-camera" onclick="triggerOdometerCamera()">
+                <i class="fa-solid fa-camera"></i>
+                <span>Take Photo</span>
               </button>
               <input type="file" id="odometerCameraInput" class="visually-hidden" accept="image/*" capture="environment"
                 onchange="handleOdometerImageSelected(this)">
 
-              <!-- Choose from Gallery (Universal Android + iOS Safari Support) -->
-              <label for="odometerGalleryInput" class="btn-ocr-action btn-ocr-gallery">
-                <!-- Choose from Gallery (Direct Gallery Picker) -->
-                <button type="button" class="btn-ocr-action btn-ocr-gallery" onclick="triggerOdometerGallery()">
-                  <i class="fa-regular fa-image"></i>
-                  <span>Choose Photo</span>
-              </label>
+              <!-- Choose from Gallery (Direct Gallery Picker + Safari Photo Library) -->
+              <button type="button" class="btn-ocr-action btn-ocr-gallery" onclick="triggerOdometerGallery()">
+                <i class="fa-regular fa-image"></i>
+                <span>Choose Photo</span>
               </button>
               <input type="file" id="odometerGalleryInput" class="visually-hidden" accept="image/*"
                 onchange="handleOdometerImageSelected(this)">
@@ -2649,17 +2643,23 @@
           <span id="ocrStatusText">Processing image with OCR...</span>
         </div>
 
-        <!-- OCR Confirmation Box (Shown when reading detected) -->
+        <!-- OCR Confirmation Box (Shown when reading detected or for manual adjustment) -->
         <div class="ocr-confirmation-box" id="ocrConfirmationBox" style="display: none;">
-          <div class="ocr-confirm-header">
+          <div class="ocr-confirm-header" id="ocrConfirmHeader">
             <i class="fa-solid fa-circle-check text-emerald"></i>
-            <strong>Detected Odometer Reading</strong>
+            <strong id="ocrConfirmTitle">Detected Odometer Reading</strong>
           </div>
-          <p class="ocr-confirm-desc">Verify and adjust the reading below before saving to your form:</p>
+          <p class="ocr-confirm-desc" id="ocrConfirmDesc">Verify and adjust the reading below before saving to your form:</p>
 
           <div class="ocr-result-input-wrap">
-            <input type="number" id="ocrConfirmedValue" class="ocr-result-input" placeholder="e.g. 52400">
+            <input type="number" id="ocrConfirmedValue" class="ocr-result-input" inputmode="numeric" placeholder="e.g. 52400">
             <span class="ocr-unit-tag">KM</span>
+          </div>
+
+          <!-- Quality / Blurry / Low-confidence Notice -->
+          <div class="ocr-warning-pill ocr-warning-amber" id="ocrQualityWarning" style="display: none;">
+            <i class="fa-solid fa-eye-low-vision"></i>
+            <span id="ocrQualityWarningText">Image may be blurry or dark. Verify or enter digits manually.</span>
           </div>
 
           <!-- Warning if lower than previous reading -->
@@ -2671,11 +2671,15 @@
           <div class="ocr-confirm-actions">
             <button type="button" class="btn-car-primary" onclick="applyOdometerOCRResult()">
               <i class="fa-solid fa-check"></i>
-              <span>Confirm &amp; Use Reading</span>
+              <span>Use in Form</span>
+            </button>
+            <button type="button" class="btn-car-secondary" onclick="saveOdometerDirectToVehicle()" title="Update Car Odometer directly">
+              <i class="fa-solid fa-gauge-high"></i>
+              <span>Save to Car</span>
             </button>
             <button type="button" class="btn-car-secondary" onclick="retryOdometerScan()">
               <i class="fa-solid fa-rotate-right"></i>
-              <span>Retake Photo</span>
+              <span>Retake</span>
             </button>
           </div>
         </div>
