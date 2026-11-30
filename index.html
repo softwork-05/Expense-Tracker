@@ -1579,7 +1579,7 @@
               <div class="form-group">
                 <label for="fuelOdometer"><i class="fa-solid fa-tachometer-alt"></i> Current Odometer (km)</label>
                 <div class="input-with-action-wrapper">
-                  <input type="number" id="fuelOdometer" step="1" min="0" placeholder="e.g. 48500" required>
+                  <input type="number" id="fuelOdometer" step="0.1" min="0" placeholder="e.g. 48500 or 1528.8" required>
                   <button type="button" class="btn-input-scan" onclick="openOdometerScanner('fuelOdometer')"
                     title="Scan Odometer Reading with Camera">
                     <i class="fa-solid fa-camera"></i>
@@ -1962,7 +1962,7 @@
                 <label for="carExpOdometer"><i class="fa-solid fa-tachometer-alt"></i> Current Odometer (km,
                   optional)</label>
                 <div class="input-with-action-wrapper">
-                  <input type="number" id="carExpOdometer" step="1" min="0" placeholder="e.g. 52000">
+                  <input type="number" id="carExpOdometer" step="0.1" min="0" placeholder="e.g. 52000">
                   <button type="button" class="btn-input-scan" onclick="openOdometerScanner('carExpOdometer')"
                     title="Scan Odometer Reading with Camera">
                     <i class="fa-solid fa-camera"></i>
@@ -2119,7 +2119,7 @@
               <div class="form-group">
                 <label for="maintOdometer"><i class="fa-solid fa-tachometer-alt"></i> Service Odometer (km)</label>
                 <div class="input-with-action-wrapper">
-                  <input type="number" id="maintOdometer" step="1" min="0" placeholder="e.g. 50000" required>
+                  <input type="number" id="maintOdometer" step="0.1" min="0" placeholder="e.g. 50000" required>
                   <button type="button" class="btn-input-scan" onclick="openOdometerScanner('maintOdometer')"
                     title="Scan Odometer Reading with Camera">
                     <i class="fa-solid fa-camera"></i>
@@ -2651,8 +2651,20 @@
           </div>
           <p class="ocr-confirm-desc" id="ocrConfirmDesc">Verify and adjust the reading below before saving to your form:</p>
 
+          <!-- Auto-Cropped Isolated Odometer Preview (Visual Verification) -->
+          <div class="ocr-crop-preview-wrap" id="ocrCropPreviewWrap" style="display: none;">
+            <div class="ocr-crop-preview-head">
+              <span><i class="fa-solid fa-crop-simple"></i> Isolated Odometer Window</span>
+              <span class="ocr-raw-badge" id="ocrRawDigitsBadge"></span>
+            </div>
+            <img id="ocrCropPreviewImg" alt="Cropped Odometer" class="ocr-crop-thumb">
+          </div>
+
+          <!-- Selectable Candidate Readings (Decimal vs Whole-km / Alternate Engine Picks) -->
+          <div class="ocr-candidates-bar" id="ocrCandidatesBar" style="display: none;"></div>
+
           <div class="ocr-result-input-wrap">
-            <input type="number" id="ocrConfirmedValue" class="ocr-result-input" inputmode="numeric" placeholder="e.g. 52400">
+            <input type="number" id="ocrConfirmedValue" class="ocr-result-input" step="0.1" min="0" inputmode="decimal" placeholder="e.g. 52400">
             <span class="ocr-unit-tag">KM</span>
           </div>
 

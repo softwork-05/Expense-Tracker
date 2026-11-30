@@ -9435,3 +9435,94 @@ body.app-mode {
 [data-theme="light"] .car-alert-item {
   color: #1E293B !important;
 }
+
+/* Strictly contain car cards & tables so panes never overflow horizontally */
+.car-card {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* Light Mode Settings Header Pill Fix */
+[data-theme="light"] .top-nav-profile-pill {
+  background: #F1F5F9 !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
+[data-theme="light"] .top-nav-profile-pill .top-nav-user-label {
+  color: #0F172A !important;
+}
+
+/* Isolated Odometer Crop Thumbnail & Selectable Candidate Readings */
+.ocr-crop-preview-wrap {
+  background: rgba(9, 13, 22, 0.75);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+.ocr-crop-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #38BDF8;
+  margin-bottom: 6px;
+}
+.ocr-raw-badge {
+  font-family: monospace;
+  font-size: 0.72rem;
+  background: rgba(16, 185, 129, 0.14);
+  color: #34D399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.ocr-crop-thumb {
+  width: 100%;
+  max-height: 76px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #020617;
+  display: block;
+}
+.ocr-candidates-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.ocr-candidate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #E2E8F0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ocr-candidate-pill.active {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: #10B981;
+  color: #34D399;
+}
+[data-theme="light"] .ocr-crop-preview-wrap {
+  background: #F1F5F9 !important;
+  border-color: #CBD5E1 !important;
+}
+[data-theme="light"] .ocr-candidate-pill {
+  background: #F1F5F9 !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
+[data-theme="light"] .ocr-candidate-pill.active {
+  background: #ECFDF5 !important;
+  border-color: #10B981 !important;
+  color: #047857 !important;
+}

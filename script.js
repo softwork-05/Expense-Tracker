@@ -1,4 +1,4 @@
-﻿// ==========================================================================
+// ==========================================================================
 // Firebase Configuration & Initialization
 // ==========================================================================
 const firebaseConfig = {
@@ -6457,7 +6457,8 @@ async function saveCarFuelEntry() {
   const price = parseFloat(document.getElementById('fuelPricePerLitre').value) || 0;
   const litres = parseFloat(document.getElementById('fuelLitres').value) || 0;
   const total = parseFloat(document.getElementById('fuelTotalAmount').value) || 0;
-  const odometer = parseInt(document.getElementById('fuelOdometer').value, 10) || 0;
+  const rawOdo = parseFloat(document.getElementById('fuelOdometer').value);
+  const odometer = !isNaN(rawOdo) && rawOdo > 0 ? Math.round(rawOdo * 10) / 10 : 0;
   const isFullTank = document.getElementById('fuelIsFullTank').checked;
   const station = document.getElementById('fuelStation').value.trim();
   const notes = document.getElementById('fuelNotes').value.trim();
@@ -6585,7 +6586,7 @@ function renderCarFuelHistory() {
   for (let i = 1; i < sortedAsc.length; i++) {
     const prev = sortedAsc[i - 1];
     const curr = sortedAsc[i];
-    const dist = (curr.odometer || 0) - (prev.odometer || 0);
+    const dist = Math.round(((Number(curr.odometer) || 0) - (Number(prev.odometer) || 0)) * 10) / 10;
     if (dist > 0 && curr.isFullTank && curr.litres > 0) {
       const eff = (dist / curr.litres).toFixed(1);
       intervalMap[curr.id] = `+${dist} km • <strong style="color: #34D399;">${eff} km/L</strong>`;
@@ -6646,9 +6647,9 @@ function calculateWeightedFuelAverage(vehicleId) {
     const r = records[i];
     if (r.isFullTank) {
       if (lastFullOdometer !== null) {
-        const intervalDistance = (r.odometer || 0) - lastFullOdometer;
-        currentIntervalLitres += (r.litres || 0);
-        currentIntervalCost += (r.totalAmount || 0);
+        const intervalDistance = Math.round(((Number(r.odometer) || 0) - lastFullOdometer) * 10) / 10;
+        currentIntervalLitres += (Number(r.litres) || 0);
+        currentIntervalCost += (Number(r.totalAmount) || 0);
 
         if (intervalDistance > 0 && currentIntervalLitres > 0) {
           totalIntervalKm += intervalDistance;
@@ -6661,13 +6662,13 @@ function calculateWeightedFuelAverage(vehicleId) {
           intervalsCount++;
         }
       }
-      lastFullOdometer = r.odometer || 0;
+      lastFullOdometer = Number(r.odometer) || 0;
       currentIntervalLitres = 0;
       currentIntervalCost = 0;
     } else {
       if (lastFullOdometer !== null) {
-        currentIntervalLitres += (r.litres || 0);
-        currentIntervalCost += (r.totalAmount || 0);
+        currentIntervalLitres += (Number(r.litres) || 0);
+        currentIntervalCost += (Number(r.totalAmount) || 0);
       }
     }
   }
@@ -6714,28 +6715,48 @@ function closeOdometerScanner() {
   if (modal) modal.style.display = 'none';
 }
 
-function retryOdometerScan() {
+function resetOdometerOcrUI(clearImage = true) {
   const placeholder = document.getElementById('ocrPlaceholder');
   const previewContainer = document.getElementById('ocrPreviewContainer');
   const statusBar = document.getElementById('ocrStatusBar');
+  const scanLine = document.getElementById('ocrScanLine');
   const confirmBox = document.getElementById('ocrConfirmationBox');
   const qualityWarning = document.getElementById('ocrQualityWarning');
   const lowerWarning = document.getElementById('ocrWarningLowerReading');
+  const cropWrap = document.getElementById('ocrCropPreviewWrap');
+  const cropImg = document.getElementById('ocrCropPreviewImg');
+  const rawBadge = document.getElementById('ocrRawDigitsBadge');
+  const candidatesBar = document.getElementById('ocrCandidatesBar');
   const previewImg = document.getElementById('ocrPreviewImg');
   const camInput = document.getElementById('odometerCameraInput');
   const galInput = document.getElementById('odometerGalleryInput');
   const confirmedInput = document.getElementById('ocrConfirmedValue');
 
-  if (placeholder) placeholder.style.display = 'block';
-  if (previewContainer) previewContainer.style.display = 'none';
   if (statusBar) statusBar.style.display = 'none';
+  if (scanLine) scanLine.style.display = 'none';
   if (confirmBox) confirmBox.style.display = 'none';
   if (qualityWarning) qualityWarning.style.display = 'none';
   if (lowerWarning) lowerWarning.style.display = 'none';
-  if (previewImg) previewImg.src = '';
-  if (camInput) camInput.value = '';
-  if (galInput) galInput.value = '';
-  if (confirmedInput) confirmedInput.value = '';
+  if (cropWrap) cropWrap.style.display = 'none';
+  if (cropImg) cropImg.src = '';
+  if (rawBadge) rawBadge.innerText = '';
+  if (candidatesBar) {
+    candidatesBar.style.display = 'none';
+    candidatesBar.innerHTML = '';
+  }
+
+  if (clearImage) {
+    if (placeholder) placeholder.style.display = 'block';
+    if (previewContainer) previewContainer.style.display = 'none';
+    if (previewImg) previewImg.src = '';
+    if (camInput) camInput.value = '';
+    if (galInput) galInput.value = '';
+    if (confirmedInput) confirmedInput.value = '';
+  }
+}
+
+function retryOdometerScan() {
+  resetOdometerOcrUI(true);
 }
 
 window.handleNativeOdometerPhoto = function (dataUrl) {
@@ -6753,18 +6774,28 @@ window.handleNativeOdometerPhoto = function (dataUrl) {
 
 window.onNativeCameraCancelled = function () {
   const statusBar = document.getElementById('ocrStatusBar');
+  const scanLine = document.getElementById('ocrScanLine');
   if (statusBar) statusBar.style.display = 'none';
+  if (scanLine) scanLine.style.display = 'none';
   showToast("Camera capture cancelled. You can retry, pick from gallery, or type manually.", "info");
 };
 
+function setOcrConfirmHeader(iconClass, titleText) {
+  const confirmHeader = document.getElementById('ocrConfirmHeader');
+  if (!confirmHeader) return;
+  confirmHeader.innerHTML = `<i class="${iconClass}"></i> <strong id="ocrConfirmTitle"></strong>`;
+  const titleEl = document.getElementById('ocrConfirmTitle');
+  if (titleEl) titleEl.innerText = titleText || 'Detected Odometer Reading';
+}
+
 window.onNativeCameraError = function (code, message) {
-  const statusBar = document.getElementById('ocrStatusBar');
+  resetOdometerOcrUI(false);
   const confirmBox = document.getElementById('ocrConfirmationBox');
   const qualityWarning = document.getElementById('ocrQualityWarning');
   const qualityText = document.getElementById('ocrQualityWarningText');
   const confirmedInput = document.getElementById('ocrConfirmedValue');
 
-  if (statusBar) statusBar.style.display = 'none';
+  setOcrConfirmHeader('fa-solid fa-triangle-exclamation text-amber', 'Camera Unavailable');
   showToast(message || "Camera unavailable. Use Choose Photo or type reading manually.", "warning");
   if (confirmBox) confirmBox.style.display = 'block';
   if (qualityWarning) qualityWarning.style.display = 'flex';
@@ -6813,9 +6844,141 @@ function handleOdometerImageSelected(input) {
   reader.readAsDataURL(file);
 }
 
+const SPEEDOMETER_DIAL_TICKS = new Set([
+  0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100,
+  120, 140, 160, 180, 200, 220, 240, 260, 280, 300
+]);
+
+let sharedOcrDigitWorkerPromise = null;
+const pendingNativeMLKitRequests = new Map();
+
+window.onNativeMLKitResult = function (payload) {
+  if (!payload || !payload.requestId) return;
+  const pending = pendingNativeMLKitRequests.get(payload.requestId);
+  if (pending) {
+    pendingNativeMLKitRequests.delete(payload.requestId);
+    pending(payload);
+  }
+};
+
+function runNativeMLKitOCR(dataUrl, timeoutMs = 4500) {
+  return new Promise((resolve) => {
+    if (!window.AndroidCamera || typeof window.AndroidCamera.recognizeWithMLKit !== 'function') {
+      resolve({ ok: false, available: false, reason: 'ML Kit bridge unavailable' });
+      return;
+    }
+    const requestId = `mlk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const timer = setTimeout(() => {
+      pendingNativeMLKitRequests.delete(requestId);
+      resolve({ ok: false, available: true, error: 'ML Kit timeout' });
+    }, timeoutMs);
+
+    pendingNativeMLKitRequests.set(requestId, (payload) => {
+      clearTimeout(timer);
+      resolve({ available: true, ...payload });
+    });
+
+    try {
+      window.AndroidCamera.recognizeWithMLKit(dataUrl, requestId);
+    } catch (err) {
+      clearTimeout(timer);
+      pendingNativeMLKitRequests.delete(requestId);
+      resolve({ ok: false, available: true, error: err?.message || 'ML Kit call error' });
+    }
+  });
+}
+
+async function getOcrDigitWorker() {
+  if (typeof Tesseract === 'undefined') return null;
+  if (!sharedOcrDigitWorkerPromise) {
+    sharedOcrDigitWorkerPromise = (async () => {
+      const worker = await Tesseract.createWorker('eng');
+      return worker;
+    })().catch((err) => {
+      sharedOcrDigitWorkerPromise = null;
+      throw err;
+    });
+  }
+  return sharedOcrDigitWorkerPromise;
+}
+
+function parseOdometerInputValue(rawVal) {
+  if (rawVal === null || rawVal === undefined) return NaN;
+  const normalized = String(rawVal).replace(/,/g, '').trim();
+  const num = parseFloat(normalized);
+  if (!isFinite(num) || num <= 0) return NaN;
+  return Math.round(num * 10) / 10;
+}
+
+function formatOdometerDisplay(val) {
+  const num = Number(val);
+  if (!isFinite(num)) return '';
+  return num.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+}
+
+function isSpeedometerDialToken(rawToken, fromIsolatedStrip = false) {
+  const clean = String(rawToken || '').trim();
+  if (!clean) return true;
+  if (clean.includes('.')) return false;
+  // Preserve leading-zero odometer strings (e.g. "0120", "0040", "01528")
+  if (clean.length >= 4) return false;
+  const num = parseInt(clean, 10);
+  if (isNaN(num) || num <= 0) return true;
+  if (SPEEDOMETER_DIAL_TICKS.has(num)) return true;
+  return !fromIsolatedStrip;
+}
+
+function normalizeOdometerRawText(rawText) {
+  if (!rawText) return '';
+  return String(rawText)
+    .replace(/(\d)[,\s](\d{3})\b/g, '$1$2')
+    .replace(/[OQoD](?=\d)|(?<=\d)[OQoD]/g, '0')
+    .replace(/[Il|](?=\d)|(?<=\d)[Il|]/g, '1')
+    .replace(/[S](?=\d{2,})|(?<=\d{2,})[S]/g, '5')
+    .replace(/[B](?=\d{2,})|(?<=\d{2,})[B]/g, '8');
+}
+
+function extractOdometerReadingFromText(rawText, fromIsolatedStrip = false) {
+  const detailed = extractDetailedOdometerFromText(rawText, fromIsolatedStrip);
+  return detailed ? detailed.numericValue : null;
+}
+
+function extractDetailedOdometerFromText(rawText, fromIsolatedStrip = false) {
+  if (!rawText) return null;
+  const normalized = normalizeOdometerRawText(rawText);
+  const tokens = normalized.match(/\b0*\d{3,7}(?:\.\d)?\b/g) || [];
+  const valid = [];
+
+  for (const tok of tokens) {
+    if (isSpeedometerDialToken(tok, fromIsolatedStrip)) continue;
+    const isDecimal = /^\d{3,6}\.\d$/.test(tok);
+    const digitsOnly = tok.replace(/\D/g, '');
+    const numericValue = isDecimal ? parseFloat(tok) : parseInt(digitsOnly, 10);
+    if (!numericValue || isNaN(numericValue) || numericValue <= 0) continue;
+    const isLikelyYear = !isDecimal && digitsOnly.length === 4 && !tok.startsWith('0') && numericValue >= 2018 && numericValue <= 2035;
+    valid.push({
+      raw: tok,
+      digitsOnly,
+      isDecimal,
+      hasLeadingZero: /^0+\d+/.test(digitsOnly),
+      numericValue: Math.round(numericValue * 10) / 10,
+      isLikelyYear
+    });
+  }
+
+  if (valid.length === 0) return null;
+  const nonYears = valid.filter(v => !v.isLikelyYear);
+  const pool = nonYears.length > 0 ? nonYears : valid;
+  pool.sort((a, b) => {
+    const score = (x) => (x.isDecimal ? 30 : 0) + (x.digitsOnly.length >= 5 && x.digitsOnly.length <= 6 ? 20 : x.digitsOnly.length * 2) + (x.hasLeadingZero ? 5 : 0);
+    return score(b) - score(a);
+  });
+  return pool[0];
+}
+
 /**
- * Analyze image quality (brightness, contrast, edge sharpness) and create
- * a grayscale contrast-enhanced version to improve LCD & analog OCR accuracy.
+ * Analyze image clarity and prepare a crisp full-resolution canvas (maxDim 1200)
+ * plus enhanced full-frame image for telemetry & fallback OCR.
  */
 function analyzeAndPreprocessOdometerImage(imageDataUrl) {
   return new Promise((resolve) => {
@@ -6827,13 +6990,13 @@ function analyzeAndPreprocessOdometerImage(imageDataUrl) {
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
 
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0, w, h);
+        const srcCanvas = document.createElement('canvas');
+        srcCanvas.width = w;
+        srcCanvas.height = h;
+        const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+        srcCtx.drawImage(img, 0, 0, w, h);
 
-        const imgData = ctx.getImageData(0, 0, w, h);
+        const imgData = srcCtx.getImageData(0, 0, w, h);
         const data = imgData.data;
         const len = data.length;
         const gray = new Float32Array(w * h);
@@ -6869,21 +7032,29 @@ function analyzeAndPreprocessOdometerImage(imageDataUrl) {
         const isTooBright = mean > 246 && stdDev < 10;
         const isVeryBlurry = stdDev < 10 || avgEdge < 4.5;
 
-        // Contrast stretch into clean grayscale canvas for Tesseract
+        const enhCanvas = document.createElement('canvas');
+        enhCanvas.width = w;
+        enhCanvas.height = h;
+        const enhCtx = enhCanvas.getContext('2d', { willReadFrequently: true });
+        const enhData = enhCtx.createImageData(w, h);
+        const ed = enhData.data;
         const range = Math.max(20, maxL - minL);
         for (let i = 0, p = 0; i < len; i += 4, p++) {
           let norm = ((gray[p] - minL) / range) * 255;
-          // Mild S-curve contrast boost
           norm = norm < 128 ? (norm * norm) / 128 : 255 - ((255 - norm) * (255 - norm)) / 128;
           const v = Math.max(0, Math.min(255, Math.round(norm)));
-          data[i] = v;
-          data[i + 1] = v;
-          data[i + 2] = v;
+          ed[i] = v;
+          ed[i + 1] = v;
+          ed[i + 2] = v;
+          ed[i + 3] = 255;
         }
-        ctx.putImageData(imgData, 0, 0);
+        enhCtx.putImageData(enhData, 0, 0);
 
         resolve({
-          enhancedUrl: canvas.toDataURL('image/png'),
+          srcCanvas,
+          enhancedUrl: enhCanvas.toDataURL('image/png'),
+          width: w,
+          height: h,
           isTooDark,
           isTooBright,
           isVeryBlurry,
@@ -6892,57 +7063,753 @@ function analyzeAndPreprocessOdometerImage(imageDataUrl) {
           avgEdge: Math.round(avgEdge * 10) / 10
         });
       } catch (err) {
-        resolve({ enhancedUrl: imageDataUrl, isTooDark: false, isTooBright: false, isVeryBlurry: false });
+        resolve({ srcCanvas: null, enhancedUrl: imageDataUrl, isTooDark: false, isTooBright: false, isVeryBlurry: false });
       }
     };
     img.onerror = function () {
-      resolve({ enhancedUrl: imageDataUrl, isTooDark: false, isTooBright: false, isVeryBlurry: false, invalidImage: true });
+      resolve({ srcCanvas: null, enhancedUrl: imageDataUrl, isTooDark: false, isTooBright: false, isVeryBlurry: false, invalidImage: true });
     };
     img.src = imageDataUrl;
   });
 }
 
-function extractOdometerReadingFromText(rawText) {
-  if (!rawText) return null;
-  // Normalize comma-separated mileage (e.g. 045,280 -> 045280) and decimal tenths (45280.4 -> 45280)
-  let normalized = rawText
-    .replace(/(\d)[,\s](\d{3})\b/g, '$1$2')
-    .replace(/(\d{4,6})\.\d\b/g, '$1');
+function expandOdoSeedBoxCV(vertStroke, W, H, seed) {
+  const xA = seed.x;
+  const xB = Math.min(W, seed.x + seed.w);
+  const rowS = new Float32Array(H);
+  for (let y = 0; y < H; y++) {
+    let s = 0;
+    for (let x = xA; x < xB; x++) s += vertStroke[y * W + x];
+    rowS[y] = s / Math.max(1, xB - xA);
+  }
+  let y0 = seed.y;
+  let y1 = seed.y + seed.h;
+  let seedRowMean = 0;
+  for (let y = y0; y < y1; y++) seedRowMean += rowS[y];
+  seedRowMean /= Math.max(1, y1 - y0);
 
-  // Fix common single-letter lookalikes inside digit sequences (e.g. O4528O -> 045280, l2400 -> 12400)
-  normalized = normalized.replace(/[OQoD](?=\d)|(?<=\d)[OQoD]/g, '0')
-    .replace(/[Il|](?=\d)|(?<=\d)[Il|]/g, '1');
+  const vThresh = seedRowMean * 0.40;
+  while (y0 > 2 && rowS[y0 - 1] > vThresh && (y1 - y0) < H * 0.28) y0--;
+  while (y1 < H - 2 && rowS[y1] > vThresh && (y1 - y0) < H * 0.28) y1++;
+  const bh = Math.max(10, y1 - y0);
 
-  const matches = normalized.match(/\b\d{4,7}\b/g);
-  if (matches && matches.length > 0) {
-    const nonYears = matches.filter(m => {
-      const val = parseInt(m, 10);
-      return (val < 2018 || val > 2035) && val > 0;
+  const colS = new Float32Array(W);
+  for (let x = 0; x < W; x++) {
+    let s = 0;
+    for (let y = y0; y < y1; y++) s += vertStroke[y * W + x];
+    colS[x] = s / bh;
+  }
+  let coreMean = 0;
+  for (let x = xA; x < xB; x++) coreMean += colS[x];
+  coreMean /= Math.max(1, xB - xA);
+
+  const cThresh = Math.max(11, coreMean * 0.24);
+  const maxGap = Math.max(6, Math.round(bh * 0.92));
+
+  let lx = xA;
+  let gap = 0;
+  while (lx > 1 && gap <= maxGap && (xB - lx) < W * 0.46) {
+    lx--;
+    if (colS[lx] > cThresh) gap = 0;
+    else gap++;
+  }
+  lx += gap;
+
+  let rx = xB;
+  gap = 0;
+  while (rx < W - 2 && gap <= maxGap && (rx - lx) < W * 0.46) {
+    if (colS[rx] > cThresh) gap = 0;
+    else gap++;
+    rx++;
+  }
+  rx -= gap;
+
+  const fx = Math.max(0, lx - 2);
+  const fy = Math.max(0, y0 - 2);
+  const fw = Math.min(W - fx, (rx - lx) + 4);
+  const fh = Math.min(H - fy, bh + 4);
+  return { x: fx, y: fy, w: fw, h: fh, score: seed.score };
+}
+
+/**
+ * Integral-image multi-scale detector that isolates horizontal odometer windows
+ * using luminance + red-chroma vertical stroke gradients and bezel isolation.
+ */
+function detectOdometerRegionsCV(fullCanvas) {
+  const FW = fullCanvas.width;
+  const FH = fullCanvas.height;
+  const searchScale = Math.min(1, 760 / Math.max(FW, FH));
+  const W = Math.max(32, Math.round(FW * searchScale));
+  const H = Math.max(32, Math.round(FH * searchScale));
+
+  const workC = document.createElement('canvas');
+  workC.width = W;
+  workC.height = H;
+  workC.getContext('2d').drawImage(fullCanvas, 0, 0, W, H);
+  const px = workC.getContext('2d').getImageData(0, 0, W, H).data;
+
+  const gray = new Float32Array(W * H);
+  const redCh = new Float32Array(W * H);
+  for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+    const r = px[i], g = px[i + 1], b = px[i + 2];
+    gray[p] = 0.299 * r + 0.587 * g + 0.114 * b;
+    redCh[p] = r - 0.5 * (g + b);
+  }
+
+  const vertStroke = new Float32Array(W * H);
+  for (let y = 1; y < H - 1; y++) {
+    const rowOff = y * W;
+    for (let x = 1; x < W - 1; x++) {
+      const idx = rowOff + x;
+      const gDiff = Math.abs(gray[idx + 1] - gray[idx - 1]);
+      const rDiff = Math.abs(redCh[idx + 1] - redCh[idx - 1]);
+      vertStroke[idx] = Math.max(gDiff, rDiff * 0.9);
+    }
+  }
+
+  const IW = W + 1;
+  const intStroke = new Float64Array((W + 1) * (H + 1));
+  for (let y = 1; y <= H; y++) {
+    let rs = 0;
+    for (let x = 1; x <= W; x++) {
+      rs += vertStroke[(y - 1) * W + (x - 1)];
+      intStroke[y * IW + x] = intStroke[(y - 1) * IW + x] + rs;
+    }
+  }
+  const boxSum = (x0, y0, x1, y1) =>
+    intStroke[y1 * IW + x1] - intStroke[y0 * IW + x1] - intStroke[y1 * IW + x0] + intStroke[y0 * IW + x0];
+
+  const seeds = [];
+  for (const wFrac of [0.10, 0.14, 0.20, 0.28, 0.36, 0.50, 0.62]) {
+    const bw = Math.round(W * wFrac);
+    if (bw < 34) continue;
+    for (const ar of [3.2, 4.2, 5.2]) {
+      const bh = Math.max(10, Math.round(bw / ar));
+      if (bh > H * 0.55) continue;
+      const stepX = Math.max(2, Math.round(bw / 8));
+      const stepY = Math.max(2, Math.round(bh / 4));
+      for (let y = 0; y + bh <= H; y += stepY) {
+        for (let x = 0; x + bw <= W; x += stepX) {
+          const sm = boxSum(x, y, x + bw, y + bh) / (bw * bh);
+          if (sm < 13) continue;
+          const mh = Math.max(3, Math.round(bh * 0.45));
+          const tq = y - mh >= 0 ? boxSum(x, y - mh, x + bw, y) / (bw * mh) : sm;
+          const bq = y + bh + mh <= H ? boxSum(x, y + bh, x + bw, y + bh + mh) / (bw * mh) : sm;
+          const qw = Math.floor(bw / 4);
+          let qmin = 999;
+          let qmax = 0;
+          for (let q = 0; q < 4; q++) {
+            const qs = boxSum(x + q * qw, y, x + (q + 1) * qw, y + bh) / (qw * bh);
+            if (qs < qmin) qmin = qs;
+            if (qs > qmax) qmax = qs;
+          }
+          const hu = qmax > 0 ? qmin / qmax : 0;
+          if (hu < 0.30) continue;
+          const vi = sm / (1 + 0.5 * (tq + bq));
+          const score = sm * (0.4 + hu) * Math.min(2.5, vi);
+          seeds.push({ x, y, w: bw, h: bh, score });
+        }
+      }
+    }
+  }
+
+  seeds.sort((a, b) => b.score - a.score);
+  const toFullBox = (b) => {
+    const fx = Math.max(0, Math.round(b.x / searchScale));
+    const fy = Math.max(0, Math.round(b.y / searchScale));
+    const fw = Math.min(FW - fx, Math.max(16, Math.round(b.w / searchScale)));
+    const fh = Math.min(FH - fy, Math.max(10, Math.round(b.h / searchScale)));
+    return { x: fx, y: fy, w: fw, h: fh, score: Math.round(b.score * 10) / 10 };
+  };
+
+  const top = [];
+  for (const s of seeds) {
+    const overlap = top.some(t => {
+      const ix = Math.max(0, Math.min(t.searchTight.x + t.searchTight.w, s.x + s.w) - Math.max(t.searchTight.x, s.x));
+      const iy = Math.max(0, Math.min(t.searchTight.y + t.searchTight.h, s.y + s.h) - Math.max(t.searchTight.y, s.y));
+      return (ix * iy) > 0.30 * Math.min(t.searchTight.w * t.searchTight.h, s.w * s.h);
     });
-    const candidates = nonYears.length > 0 ? nonYears : matches;
-    // Prefer 5-6 digit readings (typical km clusters) if available
-    const fiveOrSix = candidates.filter(c => c.length >= 5 && c.length <= 6);
-    if (fiveOrSix.length > 0) return parseInt(fiveOrSix[0], 10);
-    return parseInt(candidates[0], 10);
+    if (!overlap) {
+      const exp = expandOdoSeedBoxCV(vertStroke, W, H, s);
+      top.push({
+        searchTight: s,
+        tight: toFullBox(s),
+        expanded: toFullBox(exp)
+      });
+      if (top.length >= 3) break;
+    }
+  }
+  return top;
+}
+
+function sharpenCanvasInPlace(canvas, strength = 0.55) {
+  const W = canvas.width;
+  const H = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const srcId = ctx.getImageData(0, 0, W, H);
+  const src = srcId.data;
+  const outId = ctx.createImageData(W, H);
+  const dst = outId.data;
+  dst.set(src);
+
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 1; x < W - 1; x++) {
+      const i = (y * W + x) * 4;
+      const top = ((y - 1) * W + x) * 4;
+      const bot = ((y + 1) * W + x) * 4;
+      const lft = (y * W + (x - 1)) * 4;
+      const rgt = (y * W + (x + 1)) * 4;
+      for (let c = 0; c < 3; c++) {
+        const blur = 0.25 * (src[top + c] + src[bot + c] + src[lft + c] + src[rgt + c]);
+        const v = src[i + c] + strength * (src[i + c] - blur);
+        dst[i + c] = v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
+      }
+      dst[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(outId, 0, 0);
+}
+
+/**
+ * Upscale cropped ROI box, sharpen strokes, trim horizontal housing bezels,
+ * and detect mechanical color/contrast jump separating main digits from 10th drum.
+ */
+function cropAndAnalyzeStripCV(fullCanvas, box) {
+  const targetW = 520;
+  const scale = Math.max(2, Math.min(8, Math.round(targetW / Math.max(20, box.w))));
+  const uc = document.createElement('canvas');
+  uc.width = Math.max(24, Math.round(box.w * scale));
+  uc.height = Math.max(16, Math.round(box.h * scale));
+  const uctx = uc.getContext('2d', { willReadFrequently: true });
+  uctx.imageSmoothingEnabled = true;
+  uctx.imageSmoothingQuality = 'high';
+  uctx.drawImage(fullCanvas, box.x, box.y, box.w, box.h, 0, 0, uc.width, uc.height);
+  sharpenCanvasInPlace(uc, 0.45);
+
+  const UW = uc.width;
+  const UH = uc.height;
+  const uid = uctx.getImageData(0, 0, UW, UH).data;
+
+  // Trim outer dark/bright housing border rows using interior vertical-gradient energy
+  const rowEdge = new Float32Array(UH);
+  for (let y = 1; y < UH - 1; y++) {
+    let eSum = 0;
+    for (let x = Math.floor(UW * 0.08); x < Math.floor(UW * 0.85); x++) {
+      const i1 = (y * UW + x) * 4;
+      const i0 = (y * UW + x - 1) * 4;
+      eSum += Math.abs(uid[i1] - uid[i0]) + Math.abs(uid[i1 + 1] - uid[i0 + 1]);
+    }
+    rowEdge[y] = eSum / Math.max(1, Math.floor(UW * 0.77));
+  }
+  let maxRE = 0;
+  for (let y = 0; y < UH; y++) if (rowEdge[y] > maxRE) maxRE = rowEdge[y];
+
+  let yTop = Math.floor(UH * 0.06);
+  let yBot = Math.floor(UH * 0.94);
+  if (maxRE > 0) {
+    const mid = Math.floor(UH / 2);
+    let t = mid;
+    let b = mid;
+    while (t > 1 && rowEdge[t] > maxRE * 0.25) t--;
+    while (b < UH - 2 && rowEdge[b] > maxRE * 0.25) b++;
+    if (b - t >= UH * 0.28) {
+      yTop = Math.max(0, t - 2);
+      yBot = Math.min(UH, b + 2);
+    }
   }
 
-  const fallbackMatches = normalized.match(/\d{3,7}/g);
-  if (fallbackMatches && fallbackMatches.length > 0) {
-    const val = parseInt(fallbackMatches[0], 10);
-    return val > 0 ? val : null;
+  const stripH = Math.max(10, yBot - yTop);
+
+  // Sample strictly top & bottom 10% drum background margins (never stroke middle)
+  function bgRegionStats(x0, x1) {
+    const lums = [];
+    const reds = [];
+    const band1End = yTop + Math.max(2, Math.floor(stripH * 0.10));
+    const band2Start = yBot - Math.max(2, Math.floor(stripH * 0.10));
+    for (let y = yTop; y < yBot; y++) {
+      if (y > band1End && y < band2Start) continue;
+      for (let x = x0; x < x1; x++) {
+        const idx = (y * UW + x) * 4;
+        const r = uid[idx], g = uid[idx + 1], b = uid[idx + 2];
+        lums.push(0.299 * r + 0.587 * g + 0.114 * b);
+        reds.push(r - 0.5 * (g + b));
+      }
+    }
+    lums.sort((a, b) => a - b);
+    reds.sort((a, b) => a - b);
+    return {
+      medLum: lums[Math.floor(lums.length * 0.5)] || 0,
+      medRed: reds[Math.floor(reds.length * 0.5)] || 0
+    };
   }
+
+  const leftBg = bgRegionStats(Math.floor(UW * 0.12), Math.floor(UW * 0.70));
+  let splitX = null;
+  let fractionalDetected = false;
+  let bestScore = 0;
+  let rightBgChosen = null;
+
+  for (let x = Math.floor(UW * 0.72); x < Math.floor(UW * 0.90); x += Math.max(2, Math.floor(UW / 120))) {
+    const rBg = bgRegionStats(x + 4, Math.floor(UW * 0.96));
+    const lumDiff = Math.abs(rBg.medLum - leftBg.medLum);
+    const redDiff = Math.abs(rBg.medRed - leftBg.medRed);
+    if (lumDiff > 52 || redDiff > 26) {
+      const sc = lumDiff + redDiff * 2.2;
+      if (sc > bestScore) {
+        bestScore = sc;
+        splitX = x;
+        fractionalDetected = true;
+        rightBgChosen = rBg;
+      }
+    }
+  }
+
+  const sideTrim = Math.max(1, Math.round(scale * 0.7));
+  const fullTrimC = document.createElement('canvas');
+  fullTrimC.width = Math.max(20, UW - sideTrim * 2);
+  fullTrimC.height = stripH;
+  fullTrimC.getContext('2d').drawImage(uc, sideTrim, yTop, fullTrimC.width, stripH, 0, 0, fullTrimC.width, stripH);
+
+  let mainC = null;
+  let fracC = null;
+  if (fractionalDetected && splitX) {
+    const mw = Math.max(28, splitX - sideTrim - Math.round(scale * 0.7));
+    mainC = document.createElement('canvas');
+    mainC.width = mw;
+    mainC.height = stripH;
+    mainC.getContext('2d').drawImage(uc, sideTrim, yTop, mw, stripH, 0, 0, mw, stripH);
+
+    const fx0 = Math.min(UW - 12, splitX + Math.round(scale * 0.7));
+    const fw = Math.max(12, UW - fx0 - sideTrim);
+    fracC = document.createElement('canvas');
+    fracC.width = fw;
+    fracC.height = stripH;
+    fracC.getContext('2d').drawImage(uc, fx0, yTop, fw, stripH, 0, 0, fw, stripH);
+  }
+
+  return {
+    fullTrimC,
+    mainC,
+    fracC,
+    fractionalDetected,
+    fracIsReddish: rightBgChosen ? rightBgChosen.medRed > 18 : false,
+    leftBgLum: Math.round(leftBg.medLum)
+  };
+}
+
+/**
+ * Normalize grayscale or red-suppress channel into padded black-on-white binary strip,
+ * handling dashboard glare via local contrast zones and erasing frame bezel lines.
+ */
+function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
+  const {
+    forceInvert = null,
+    trimEdgeFrac = 0.0,
+    channelMode = 'lum',
+    localNorm = true
+  } = opts;
+
+  const W0 = srcCanvas.width;
+  const H0 = srcCanvas.height;
+  const trimX = Math.round(W0 * trimEdgeFrac);
+  const trimY = Math.round(H0 * (trimEdgeFrac * 0.35));
+  const W = Math.max(8, W0 - trimX * 2);
+  const H = Math.max(8, H0 - trimY * 2);
+
+  const work = document.createElement('canvas');
+  work.width = W;
+  work.height = H;
+  work.getContext('2d').drawImage(srcCanvas, trimX, trimY, W, H, 0, 0, W, H);
+  const px = work.getContext('2d').getImageData(0, 0, W, H).data;
+
+  const gray = new Float32Array(W * H);
+  for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+    const r = px[i], g = px[i + 1], b = px[i + 2];
+    gray[p] = channelMode === 'gb'
+      ? (0.60 * g + 0.40 * b)
+      : (0.299 * r + 0.587 * g + 0.114 * b);
+  }
+
+  // Polarity check using top+bottom 10% drum margin vs interior extremes
+  const bgSamples = [];
+  const centerVals = [];
+  const topEnd = Math.max(2, Math.floor(H * 0.12));
+  const botStart = Math.min(H - 2, Math.floor(H * 0.88));
+  for (let y = 0; y < H; y++) {
+    for (let x = Math.floor(W * 0.08); x < Math.floor(W * 0.92); x++) {
+      const v = gray[y * W + x];
+      centerVals.push(v);
+      if (y <= topEnd || y >= botStart) bgSamples.push(v);
+    }
+  }
+  centerVals.sort((a, b) => a - b);
+  bgSamples.sort((a, b) => a - b);
+  const p08 = centerVals[Math.floor(centerVals.length * 0.08)] || 0;
+  const p92 = centerVals[Math.floor(centerVals.length * 0.92)] || 255;
+  const bgMedian = bgSamples[Math.floor(bgSamples.length * 0.5)] ?? centerVals[Math.floor(centerVals.length * 0.5)] ?? 128;
+  const darkBg = forceInvert !== null ? forceInvert : ((bgMedian - p08) < (p92 - bgMedian));
+
+  // Optional 3-zone horizontal glare-compensated normalization
+  const useZones = localNorm && W >= 140;
+  const zoneLow = new Float32Array(W);
+  const zoneHigh = new Float32Array(W);
+  if (useZones) {
+    const zones = 3;
+    const zCenters = [];
+    const zP08 = [];
+    const zP92 = [];
+    for (let z = 0; z < zones; z++) {
+      const xStart = Math.floor((z / zones) * W);
+      const xEnd = Math.floor(((z + 1) / zones) * W);
+      const zv = [];
+      for (let y = Math.floor(H * 0.06); y < Math.floor(H * 0.94); y++) {
+        for (let x = xStart; x < xEnd; x++) zv.push(gray[y * W + x]);
+      }
+      zv.sort((a, b) => a - b);
+      const lo = zv[Math.floor(zv.length * 0.08)] ?? p08;
+      const hi = zv[Math.floor(zv.length * 0.92)] ?? p92;
+      zCenters.push((xStart + xEnd) * 0.5);
+      // Blend toward global envelope so a sparse zone doesn't stretch noise
+      zP08.push(0.55 * lo + 0.45 * p08);
+      zP92.push(0.55 * hi + 0.45 * p92);
+    }
+    for (let x = 0; x < W; x++) {
+      if (x <= zCenters[0]) {
+        zoneLow[x] = zP08[0]; zoneHigh[x] = zP92[0];
+      } else if (x >= zCenters[zones - 1]) {
+        zoneLow[x] = zP08[zones - 1]; zoneHigh[x] = zP92[zones - 1];
+      } else {
+        let idx = 0;
+        while (idx < zones - 2 && x > zCenters[idx + 1]) idx++;
+        const t = (x - zCenters[idx]) / Math.max(1, zCenters[idx + 1] - zCenters[idx]);
+        zoneLow[x] = zP08[idx] * (1 - t) + zP08[idx + 1] * t;
+        zoneHigh[x] = zP92[idx] * (1 - t) + zP92[idx + 1] * t;
+      }
+    }
+  }
+
+  const globalRng = Math.max(25, p92 - p08);
+  const pad = 28;
+  const outC = document.createElement('canvas');
+  outC.width = W + pad * 2;
+  outC.height = H + pad * 2;
+  const octx = outC.getContext('2d', { willReadFrequently: true });
+  octx.fillStyle = '#ffffff';
+  octx.fillRect(0, 0, outC.width, outC.height);
+
+  const oid = octx.getImageData(pad, pad, W, H);
+  const d = oid.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const p = y * W + x;
+      const lo = useZones ? zoneLow[x] : p08;
+      const hi = useZones ? zoneHigh[x] : p92;
+      const rng = Math.max(25, hi - lo);
+      let v = (gray[p] - lo) / (useZones ? rng : globalRng);
+      if (v < 0) v = 0;
+      else if (v > 1) v = 1;
+      const fg = darkBg ? v : (1 - v);
+      const ink = fg > 0.54 ? 0 : (fg < 0.34 ? 255 : Math.round((1 - (fg - 0.34) / 0.20) * 255));
+      const i = p * 4;
+      d[i] = ink;
+      d[i + 1] = ink;
+      d[i + 2] = ink;
+      d[i + 3] = 255;
+    }
+  }
+
+  // Erase continuous vertical housing border lines touching far left/right edges
+  // so bevel frames never get read as leading '1' or turn '0' into 'D'.
+  const edgeSpan = Math.min(Math.round(W * 0.09), 22);
+  const eraseVerticalEdge = (fromLeft) => {
+    let sawCleanGap = false;
+    for (let step = 0; step < edgeSpan; step++) {
+      const x = fromLeft ? step : (W - 1 - step);
+      let darkCount = 0;
+      for (let y = 0; y < H; y++) {
+        if (d[(y * W + x) * 4] < 145) darkCount++;
+      }
+      const ratio = darkCount / H;
+      if (ratio >= 0.78 && !sawCleanGap) {
+        for (let y = 0; y < H; y++) {
+          const i = (y * W + x) * 4;
+          d[i] = d[i + 1] = d[i + 2] = 255;
+        }
+      } else if (ratio < 0.15) {
+        sawCleanGap = true;
+      }
+    }
+  };
+  eraseVerticalEdge(true);
+  eraseVerticalEdge(false);
+
+  // Erase continuous horizontal bezel lines along top/bottom 12% rows
+  const hRowSpan = Math.max(1, Math.round(H * 0.12));
+  for (let y = 0; y < H; y++) {
+    if (y >= hRowSpan && y < H - hRowSpan) continue;
+    let darkCount = 0;
+    for (let x = 0; x < W; x++) {
+      if (d[(y * W + x) * 4] < 145) darkCount++;
+    }
+    if (darkCount / W >= 0.78) {
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        d[i] = d[i + 1] = d[i + 2] = 255;
+      }
+    }
+  }
+
+  octx.putImageData(oid, pad, pad);
+  return { canvas: outC, darkBg };
+}
+
+async function recognizeDigitCropDualEngine(worker, srcCanvas, box, tryMlKit = false) {
+  const sp = cropAndAnalyzeStripCV(srcCanvas, box);
+
+  // 1. Unsplit pass (handles digital LCD with/without decimal and uniform mechanical strips)
+  const fullBin = prepareBinaryDigitStripCV(sp.fullTrimC, { trimEdgeFrac: 0.01 });
+  const fullDataUrl = fullBin.canvas.toDataURL('image/png');
+  await worker.setParameters({ tessedit_char_whitelist: '0123456789.', tessedit_pageseg_mode: '7' });
+  const rFull = await worker.recognize(fullDataUrl);
+  const unsplitRaw = (rFull.data.text || '').trim().replace(/[^0-9.]/g, '');
+  const unsplitConf = Number(rFull.data.confidence || 0);
+
+  let mlKitCropRaw = '';
+  let mlKitCropParsed = null;
+  if (tryMlKit) {
+    const targetForMlk = sp.fractionalDetected && sp.mainC
+      ? prepareBinaryDigitStripCV(sp.mainC, { trimEdgeFrac: 0.01 }).canvas.toDataURL('image/png')
+      : fullDataUrl;
+    const mlkRes = await runNativeMLKitOCR(targetForMlk, 3000);
+    if (mlkRes.ok && mlkRes.text) {
+      mlKitCropRaw = mlkRes.text.trim();
+      mlKitCropParsed = extractDetailedOdometerFromText(mlKitCropRaw, true);
+    }
+  }
+
+  // 2. Mechanical split pass (main drum strip + isolated red/contrast tenths drum)
+  let splitMain = '';
+  let splitMainConf = 0;
+  const fracCandidates = [];
+  if (sp.fractionalDetected && sp.mainC) {
+    const mainBin = prepareBinaryDigitStripCV(sp.mainC, { trimEdgeFrac: 0.01 });
+    await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '7' });
+    const rMain = await worker.recognize(mainBin.canvas.toDataURL('image/png'));
+    splitMain = (rMain.data.text || '').trim().replace(/[^0-9]/g, '');
+    splitMainConf = Number(rMain.data.confidence || 0);
+
+    // Fallback check: non-local normalization on main strip in case zone norm softened a digit
+    if (splitMain.length < 4 || splitMainConf < 70) {
+      const mainBinGlobal = prepareBinaryDigitStripCV(sp.mainC, { trimEdgeFrac: 0.01, localNorm: false });
+      const rMainG = await worker.recognize(mainBinGlobal.canvas.toDataURL('image/png'));
+      const gm = (rMainG.data.text || '').trim().replace(/[^0-9]/g, '');
+      const gc = Number(rMainG.data.confidence || 0);
+      if (gm.length >= 4 && (gm.length > splitMain.length || gc > splitMainConf)) {
+        splitMain = gm;
+        splitMainConf = gc;
+      }
+    }
+
+    if (sp.fracC) {
+      await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '10' });
+      const variants = [
+        prepareBinaryDigitStripCV(sp.fracC, { forceInvert: true, trimEdgeFrac: 0.06, localNorm: false }),
+        prepareBinaryDigitStripCV(sp.fracC, { forceInvert: false, trimEdgeFrac: 0.06, localNorm: false })
+      ];
+      if (sp.fracIsReddish) {
+        variants.unshift(
+          prepareBinaryDigitStripCV(sp.fracC, { forceInvert: true, trimEdgeFrac: 0.06, channelMode: 'gb', localNorm: false })
+        );
+      }
+      const seenFrac = new Map();
+      for (const v of variants) {
+        const rf = await worker.recognize(v.canvas.toDataURL('image/png'));
+        const digit = (rf.data.text || '').trim().replace(/[^0-9]/g, '');
+        const conf = Number(rf.data.confidence || 0);
+        if (/^\d$/.test(digit)) {
+          const prev = seenFrac.get(digit);
+          if (!prev || conf > prev.conf) seenFrac.set(digit, { digit, conf });
+        }
+      }
+      seenFrac.forEach(item => fracCandidates.push(item));
+      fracCandidates.sort((a, b) => b.conf - a.conf);
+    }
+  }
+
+  return {
+    box,
+    cropPreviewUrl: sp.fullTrimC.toDataURL('image/png'),
+    fractionalDetected: sp.fractionalDetected,
+    unsplitRaw,
+    unsplitConf,
+    splitMain,
+    splitMainConf,
+    fracCandidates,
+    mlKitCropRaw,
+    mlKitCropParsed
+  };
+}
+
+function buildOdometerCandidates(stripRes) {
+  const candidates = [];
+  const pushCand = (value, label, badgeTag) => {
+    const num = parseOdometerInputValue(value);
+    if (isNaN(num) || num <= 0) return;
+    if (candidates.some(c => Math.abs(c.value - num) < 0.01)) return;
+    candidates.push({ value: num, label, badgeTag });
+  };
+
+  // Priority 1: Mechanical split cluster (main drums + separate colored/inverted tenths drum)
+  if (stripRes.fractionalDetected && stripRes.splitMain && stripRes.splitMain.length >= 4 && !isSpeedometerDialToken(stripRes.splitMain, true)) {
+    const mainInt = parseInt(stripRes.splitMain, 10);
+    const fracBest = stripRes.fracCandidates?.[0] || null;
+    const fracSecond = stripRes.fracCandidates?.[1] || null;
+    let rawLabel = `Raw: ${stripRes.splitMain}`;
+
+    if (fracBest) {
+      rawLabel += ` + .${fracBest.digit} (Mechanical)`;
+      pushCand(`${mainInt}.${fracBest.digit}`, `${formatOdometerDisplay(Number(`${mainInt}.${fracBest.digit}`))} km`, `Decimal (${stripRes.splitMain}.${fracBest.digit})`);
+      if (fracSecond && fracSecond.conf >= 45 && (fracBest.conf - fracSecond.conf) < 28) {
+        pushCand(`${mainInt}.${fracSecond.digit}`, `${formatOdometerDisplay(Number(`${mainInt}.${fracSecond.digit}`))} km`, `Alt Decimal (.${fracSecond.digit})`);
+      }
+      pushCand(mainInt, `${formatOdometerDisplay(mainInt)} km`, `Whole (${stripRes.splitMain})`);
+      return {
+        primaryValue: Number(`${mainInt}.${fracBest.digit}`),
+        confidence: stripRes.splitMainConf,
+        uncertainFraction: fracBest.conf < 72 || Boolean(fracSecond),
+        rawLabel,
+        candidates
+      };
+    }
+
+    pushCand(mainInt, `${formatOdometerDisplay(mainInt)} km`, `Whole (${stripRes.splitMain})`);
+    return {
+      primaryValue: mainInt,
+      confidence: stripRes.splitMainConf,
+      uncertainFraction: false,
+      rawLabel: `${rawLabel} (Mechanical)`,
+      candidates
+    };
+  }
+
+  // Priority 2: Unsplit strip / Digital LCD (with or without explicit decimal dot)
+  const rawU = stripRes.unsplitRaw || '';
+  const decMatch = rawU.match(/^0*(\d{3,6})\.(\d)$/);
+  if (decMatch) {
+    const whole = parseInt(decMatch[1], 10);
+    const decVal = parseFloat(`${whole}.${decMatch[2]}`);
+    pushCand(decVal, `${formatOdometerDisplay(decVal)} km`, `Decimal (${rawU})`);
+    pushCand(whole, `${formatOdometerDisplay(whole)} km`, 'Whole km');
+    return {
+      primaryValue: decVal,
+      confidence: stripRes.unsplitConf,
+      uncertainFraction: false,
+      rawLabel: `Raw: ${rawU}`,
+      candidates
+    };
+  }
+
+  const parsedUnsplit = extractDetailedOdometerFromText(rawU, true);
+  if (parsedUnsplit && !isSpeedometerDialToken(parsedUnsplit.raw, true)) {
+    pushCand(parsedUnsplit.numericValue, `${formatOdometerDisplay(parsedUnsplit.numericValue)} km`, `Main (${parsedUnsplit.raw})`);
+    return {
+      primaryValue: parsedUnsplit.numericValue,
+      confidence: stripRes.unsplitConf,
+      uncertainFraction: false,
+      rawLabel: `Raw: ${parsedUnsplit.raw}`,
+      candidates
+    };
+  }
+
+  if (stripRes.mlKitCropParsed) {
+    pushCand(stripRes.mlKitCropParsed.numericValue, `${formatOdometerDisplay(stripRes.mlKitCropParsed.numericValue)} km`, `ML Kit (${stripRes.mlKitCropParsed.raw})`);
+    return {
+      primaryValue: stripRes.mlKitCropParsed.numericValue,
+      confidence: 80,
+      uncertainFraction: false,
+      rawLabel: `ML Kit: ${stripRes.mlKitCropParsed.raw}`,
+      candidates
+    };
+  }
+
   return null;
+}
+
+function renderOcrCandidatesAndPreview(selection, rawLabel, cropPreviewUrl, qualityNote) {
+  const confirmBox = document.getElementById('ocrConfirmationBox');
+  const cropWrap = document.getElementById('ocrCropPreviewWrap');
+  const cropImg = document.getElementById('ocrCropPreviewImg');
+  const rawBadge = document.getElementById('ocrRawDigitsBadge');
+  const candidatesBar = document.getElementById('ocrCandidatesBar');
+  const confirmedInput = document.getElementById('ocrConfirmedValue');
+  const qualityWarning = document.getElementById('ocrQualityWarning');
+  const qualityText = document.getElementById('ocrQualityWarningText');
+
+  if (confirmBox) confirmBox.style.display = 'block';
+
+  if (cropWrap && cropPreviewUrl) {
+    cropWrap.style.display = 'block';
+    if (cropImg) cropImg.src = cropPreviewUrl;
+    if (rawBadge) rawBadge.innerText = rawLabel || '';
+  } else if (cropWrap) {
+    cropWrap.style.display = 'none';
+  }
+
+  const activeVal = selection ? selection.primaryValue : null;
+  if (confirmedInput) {
+    confirmedInput.value = activeVal !== null && activeVal !== undefined ? activeVal : '';
+    confirmedInput.oninput = () => {
+      updateOdometerLowerWarning(confirmedInput.value);
+      const curNum = parseOdometerInputValue(confirmedInput.value);
+      if (candidatesBar) {
+        candidatesBar.querySelectorAll('.ocr-candidate-pill').forEach(btn => {
+          btn.classList.toggle('active', !isNaN(curNum) && Math.abs(parseFloat(btn.dataset.value) - curNum) < 0.01);
+        });
+      }
+    };
+  }
+
+  if (candidatesBar && selection && selection.candidates && selection.candidates.length > 0) {
+    candidatesBar.innerHTML = '';
+    selection.candidates.forEach((cand) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ocr-candidate-pill' + (activeVal !== null && Math.abs(cand.value - activeVal) < 0.01 ? ' active' : '');
+      btn.dataset.value = String(cand.value);
+      btn.innerText = cand.badgeTag ? `${cand.label} · ${cand.badgeTag}` : cand.label;
+      btn.onclick = () => {
+        if (confirmedInput) confirmedInput.value = cand.value;
+        candidatesBar.querySelectorAll('.ocr-candidate-pill').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        updateOdometerLowerWarning(cand.value);
+      };
+      candidatesBar.appendChild(btn);
+    });
+    candidatesBar.style.display = 'flex';
+  } else if (candidatesBar) {
+    candidatesBar.style.display = 'none';
+    candidatesBar.innerHTML = '';
+  }
+
+  if (qualityWarning && qualityNote) {
+    qualityWarning.style.display = 'flex';
+    if (qualityText) qualityText.innerText = qualityNote;
+  } else if (qualityWarning) {
+    qualityWarning.style.display = 'none';
+  }
+
+  updateOdometerLowerWarning(activeVal);
 }
 
 function updateOdometerLowerWarning(val) {
   const warningLower = document.getElementById('ocrWarningLowerReading');
   const warningLowerText = document.getElementById('ocrWarningLowerText');
   const latestOdo = getLatestVehicleOdometer(activeVehicleId);
-  const numVal = parseInt(val, 10);
-  if (numVal && latestOdo > 0 && numVal < latestOdo) {
+  const numVal = parseOdometerInputValue(val);
+  if (!isNaN(numVal) && latestOdo > 0 && numVal < latestOdo) {
     if (warningLower) warningLower.style.display = 'flex';
     if (warningLowerText) {
-      warningLowerText.innerText = `Reading (${numVal.toLocaleString()} km) is lower than last recorded odometer (${latestOdo.toLocaleString()} km). Verify before saving.`;
+      warningLowerText.innerText = `Reading (${formatOdometerDisplay(numVal)} km) is lower than last recorded odometer (${formatOdometerDisplay(latestOdo)} km). Verify before saving.`;
     }
   } else if (warningLower) {
     warningLower.style.display = 'none';
@@ -6950,25 +7817,24 @@ function updateOdometerLowerWarning(val) {
 }
 
 async function runOdometerOCR(imageDataUrl) {
+  const tStart = performance.now();
   const statusBar = document.getElementById('ocrStatusBar');
   const statusText = document.getElementById('ocrStatusText');
   const scanLine = document.getElementById('ocrScanLine');
   const confirmBox = document.getElementById('ocrConfirmationBox');
-  const confirmHeader = document.getElementById('ocrConfirmHeader');
-  const confirmTitle = document.getElementById('ocrConfirmTitle');
   const confirmedInput = document.getElementById('ocrConfirmedValue');
   const qualityWarning = document.getElementById('ocrQualityWarning');
   const qualityText = document.getElementById('ocrQualityWarningText');
 
+  resetOdometerOcrUI(false);
   if (statusBar) statusBar.style.display = 'flex';
   if (scanLine) scanLine.style.display = 'block';
-  if (confirmBox) confirmBox.style.display = 'none';
-  if (qualityWarning) qualityWarning.style.display = 'none';
-  if (statusText) statusText.innerText = "Inspecting image clarity...";
+  if (statusText) statusText.innerText = "Isolating odometer window & checking clarity...";
 
   if (typeof Tesseract === 'undefined') {
     if (statusBar) statusBar.style.display = 'none';
     if (scanLine) scanLine.style.display = 'none';
+    setOcrConfirmHeader('fa-solid fa-triangle-exclamation text-amber', 'OCR Engine Offline');
     showToast("OCR engine offline. Please type odometer reading manually.", "warning");
     if (confirmBox) confirmBox.style.display = 'block';
     if (qualityWarning) qualityWarning.style.display = 'flex';
@@ -6979,100 +7845,182 @@ async function runOdometerOCR(imageDataUrl) {
 
   try {
     const analysis = await analyzeAndPreprocessOdometerImage(imageDataUrl);
-    if (analysis.invalidImage) {
+    if (analysis.invalidImage || !analysis.srcCanvas) {
       throw new Error("Could not decode selected image.");
     }
 
     if (analysis.isTooDark || analysis.isTooBright) {
       if (statusBar) statusBar.style.display = 'none';
       if (scanLine) scanLine.style.display = 'none';
-      if (confirmBox) confirmBox.style.display = 'block';
-      if (confirmHeader) confirmHeader.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber"></i> <strong>Unclear Odometer Photo</strong>';
-      if (qualityWarning) qualityWarning.style.display = 'flex';
-      if (qualityText) {
-        qualityText.innerText = analysis.isTooDark
+      setOcrConfirmHeader('fa-solid fa-triangle-exclamation text-amber', 'Unclear Odometer Photo');
+      renderOcrCandidatesAndPreview(
+        null,
+        '',
+        null,
+        analysis.isTooDark
           ? "Photo is too dark to read cluster digits. Retake in good lighting or enter manually."
-          : "Photo is overexposed/blank. Retake photo or enter reading manually.";
-      }
-      if (confirmedInput) {
-        confirmedInput.value = '';
-        confirmedInput.focus();
-      }
+          : "Photo is overexposed/blank. Retake photo or enter reading manually."
+      );
+      if (confirmedInput) confirmedInput.focus();
       showToast("Photo too dark/blank to scan digits reliably.", "warning");
       return;
     }
 
-    if (statusText) statusText.innerText = "Running Tesseract OCR...";
+    // Parallel launch: native Google ML Kit full-frame baseline + CV odometer strip detection
+    const mlKitFullPromise = runNativeMLKitOCR(imageDataUrl, 4500);
+    const regions = detectOdometerRegionsCV(analysis.srcCanvas);
+    const worker = await getOcrDigitWorker();
 
-    const runPass = (srcUrl) => Tesseract.recognize(srcUrl, 'eng', {
-      logger: m => {
-        if (statusText && m.status === 'recognizing text') {
-          const pct = Math.round((m.progress || 0) * 100);
-          statusText.innerText = `Recognizing cluster text: ${pct}%`;
+    if (statusText) statusText.innerText = "Reading isolated odometer digits...";
+
+    let bestPick = null;
+    let bestStrip = null;
+    const stripEvaluations = [];
+
+    if (worker && regions.length > 0) {
+      // Evaluate Top 1 tight & expanded boxes first, then Top 2 if uncertain
+      const evalQueue = [];
+      evalQueue.push({ regionIdx: 0, box: regions[0].tight, mlk: true });
+      evalQueue.push({ regionIdx: 0, box: regions[0].expanded, mlk: false });
+      if (regions[1]) {
+        evalQueue.push({ regionIdx: 1, box: regions[1].tight, mlk: false });
+      }
+
+      for (const item of evalQueue) {
+        if (item.regionIdx === 1 && bestPick && bestPick.confidence >= 78) break;
+        const sr = await recognizeDigitCropDualEngine(worker, analysis.srcCanvas, item.box, item.mlk);
+        const sel = buildOdometerCandidates(sr);
+        stripEvaluations.push({ sr, sel });
+        if (sel) {
+          const scorePick = (p, s) => {
+            const len = s.fractionalDetected ? (s.splitMain || '').length : String(p.primaryValue).replace('.', '').length;
+            return (s.fractionalDetected ? 35 : 0) + Math.min(6, len) * 14 + (p.confidence || 0) * 0.4;
+          };
+          if (!bestPick || scorePick(sel, sr) > scorePick(bestPick, bestStrip)) {
+            bestPick = sel;
+            bestStrip = sr;
+          }
         }
       }
-    });
+    }
 
-    // Run OCR on enhanced contrast image first; fallback to original if unreadable
-    let result = await runPass(analysis.enhancedUrl);
-    let detectedReading = extractOdometerReadingFromText(result.data.text || '');
-    let confidence = Number(result.data.confidence || 0);
+    const mlKitFullRes = await mlKitFullPromise;
+    let mlKitFullParsed = null;
+    if (mlKitFullRes.ok && mlKitFullRes.text) {
+      mlKitFullParsed = extractDetailedOdometerFromText(mlKitFullRes.text, false);
+    }
 
-    if ((!detectedReading || confidence < 50) && analysis.enhancedUrl !== imageDataUrl) {
-      if (statusText) statusText.innerText = "Retrying on original photo...";
-      const rawRes = await runPass(imageDataUrl);
-      const rawReading = extractOdometerReadingFromText(rawRes.data.text || '');
-      const rawConf = Number(rawRes.data.confidence || 0);
-      if (rawReading && (!detectedReading || rawConf >= confidence)) {
-        detectedReading = rawReading;
-        confidence = rawConf;
+    // Full-frame fallback ONLY when CV crops failed to locate a high-confidence odometer
+    let fullFallbackRaw = '';
+    let fullFallbackConf = 0;
+    let fullFallbackParsed = null;
+
+    if (!bestPick || bestPick.confidence < 72) {
+      if (statusText) statusText.innerText = "Running full-frame fallback scan...";
+      await worker.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' });
+      const rawPass = await worker.recognize(analysis.enhancedUrl);
+      fullFallbackRaw = (rawPass.data.text || '').trim();
+      fullFallbackConf = Number(rawPass.data.confidence || 0);
+      fullFallbackParsed = extractDetailedOdometerFromText(fullFallbackRaw, false);
+
+      if (!bestPick && fullFallbackParsed) {
+        bestPick = {
+          primaryValue: fullFallbackParsed.numericValue,
+          confidence: fullFallbackConf,
+          uncertainFraction: false,
+          rawLabel: `Full Scan (${fullFallbackParsed.raw})`,
+          candidates: [{ value: fullFallbackParsed.numericValue, label: `${formatOdometerDisplay(fullFallbackParsed.numericValue)} km`, badgeTag: 'Full Scan' }]
+        };
+      } else if (!bestPick && mlKitFullParsed) {
+        bestPick = {
+          primaryValue: mlKitFullParsed.numericValue,
+          confidence: 78,
+          uncertainFraction: false,
+          rawLabel: `ML Kit (${mlKitFullParsed.raw})`,
+          candidates: [{ value: mlKitFullParsed.numericValue, label: `${formatOdometerDisplay(mlKitFullParsed.numericValue)} km`, badgeTag: 'Google ML Kit' }]
+        };
       }
     }
+
+    window.__lastOcrTelemetry = {
+      durationMs: Math.round(performance.now() - tStart),
+      imageDims: { width: analysis.width, height: analysis.height },
+      clarity: { mean: analysis.mean, stdDev: analysis.stdDev, avgEdge: analysis.avgEdge, isVeryBlurry: analysis.isVeryBlurry },
+      regionsCount: regions.length,
+      topBox: bestStrip ? bestStrip.box : (regions[0]?.tight || null),
+      cropPreviewUrl: bestStrip ? bestStrip.cropPreviewUrl : null,
+      mlKitFull: {
+        available: !!mlKitFullRes.available,
+        ok: !!mlKitFullRes.ok,
+        rawText: mlKitFullRes.text || '',
+        parsedValue: mlKitFullParsed ? mlKitFullParsed.numericValue : null,
+        durationMs: mlKitFullRes.durationMs || 0
+      },
+      mlKitCrop: bestStrip ? { rawText: bestStrip.mlKitCropRaw || '', parsedValue: bestStrip.mlKitCropParsed ? bestStrip.mlKitCropParsed.numericValue : null } : null,
+      tesseractFullFallback: { rawText: fullFallbackRaw, confidence: fullFallbackConf, parsedValue: fullFallbackParsed ? fullFallbackParsed.numericValue : null },
+      tesseractCrop: bestStrip ? {
+        fractionalDetected: bestStrip.fractionalDetected,
+        splitMain: bestStrip.splitMain,
+        splitMainConf: bestStrip.splitMainConf,
+        fracCandidates: bestStrip.fracCandidates,
+        unsplitRaw: bestStrip.unsplitRaw,
+        unsplitConf: bestStrip.unsplitConf
+      } : null,
+      selected: bestPick
+    };
 
     if (statusBar) statusBar.style.display = 'none';
     if (scanLine) scanLine.style.display = 'none';
-    if (confirmBox) confirmBox.style.display = 'block';
 
-    if (confirmedInput) {
-      confirmedInput.value = detectedReading ? detectedReading : '';
-      confirmedInput.oninput = () => updateOdometerLowerWarning(confirmedInput.value);
-    }
+    const confidence = bestPick ? Number(bestPick.confidence || 0) : 0;
+    const detectedReading = bestPick ? bestPick.primaryValue : null;
+    const cropPreviewUrl = bestStrip ? bestStrip.cropPreviewUrl : null;
+    const lowQuality = !detectedReading || analysis.isVeryBlurry || confidence < 45;
 
-    const lowQuality = analysis.isVeryBlurry || confidence < 45 || !detectedReading;
-    if (detectedReading && !lowQuality) {
-      if (confirmHeader) confirmHeader.innerHTML = `<i class="fa-solid fa-circle-check text-emerald"></i> <strong>Detected Odometer Reading (${Math.round(confidence)}% match)</strong>`;
-      if (qualityWarning) qualityWarning.style.display = 'none';
+    let qualityNote = null;
+    if (detectedReading && !lowQuality && !bestPick.uncertainFraction) {
+      setOcrConfirmHeader('fa-solid fa-circle-check text-emerald', `Detected Odometer Reading (${Math.round(confidence)}% match)`);
+    } else if (detectedReading && bestPick.uncertainFraction) {
+      setOcrConfirmHeader('fa-solid fa-circle-check text-emerald', `Verify Fractional Digit (${Math.round(confidence)}% main match)`);
+      qualityNote = `Check red/tenths drum in the cropped window above and pick decimal vs whole-km pill if needed.`;
     } else if (detectedReading && lowQuality) {
-      if (confirmHeader) confirmHeader.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber"></i> <strong>Low-Confidence Reading</strong>';
-      if (qualityWarning) qualityWarning.style.display = 'flex';
-      if (qualityText) qualityText.innerText = `Blurry/low-contrast cluster (${Math.round(confidence)}% confidence). Please verify digits or retake.`;
+      setOcrConfirmHeader('fa-solid fa-triangle-exclamation text-amber', 'Low-Confidence Reading');
+      qualityNote = `Blurry/low-contrast cluster (${Math.round(confidence)}% confidence). Please verify digits or retake.`;
       showToast("Low image clarity — verify digits carefully before saving.", "warning");
     } else {
-      if (confirmHeader) confirmHeader.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber"></i> <strong>Digits Not Detected</strong>';
-      if (qualityWarning) qualityWarning.style.display = 'flex';
-      if (qualityText) qualityText.innerText = "Could not detect clear odometer numbers. Please retake a closer photo or type reading manually.";
+      setOcrConfirmHeader('fa-solid fa-triangle-exclamation text-amber', 'Digits Not Detected');
+      qualityNote = "Could not detect clear odometer numbers. Please retake a closer photo or type reading manually.";
       showToast("Could not detect odometer digits. Please enter manually.", "warning");
     }
 
-    updateOdometerLowerWarning(detectedReading);
+    renderOcrCandidatesAndPreview(
+      bestPick,
+      bestPick ? bestPick.rawLabel : '',
+      cropPreviewUrl,
+      qualityNote
+    );
 
   } catch (err) {
     console.error("OCR Processing Error:", err);
     if (statusBar) statusBar.style.display = 'none';
     if (scanLine) scanLine.style.display = 'none';
+    setOcrConfirmHeader('fa-solid fa-triangle-exclamation text-amber', 'OCR Processing Failed');
     showToast("OCR scan failed. You can type odometer reading manually.", "warning");
-    if (confirmBox) confirmBox.style.display = 'block';
-    if (qualityWarning) qualityWarning.style.display = 'flex';
-    if (qualityText) qualityText.innerText = "OCR processing error (" + (err?.message || 'offline') + "). Type reading manually below.";
+    renderOcrCandidatesAndPreview(
+      null,
+      '',
+      null,
+      "OCR processing error (" + (err?.message || 'offline') + "). Type reading manually below."
+    );
   }
 }
 
 function applyOdometerOCRResult() {
   const confirmedInput = document.getElementById('ocrConfirmedValue');
-  const val = parseInt(confirmedInput?.value, 10);
+  const val = parseOdometerInputValue(confirmedInput?.value);
   const targetId = document.getElementById('ocrTargetInputId')?.value || 'fuelOdometer';
 
-  if (!val || isNaN(val) || val <= 0) {
+  if (isNaN(val) || val <= 0) {
     showToast("Please enter or confirm a valid odometer reading", "error");
     return;
   }
@@ -7091,7 +8039,7 @@ function applyOdometerOCRResult() {
     targetInput.value = val;
     targetInput.dispatchEvent(new Event('input', { bubbles: true }));
     targetInput.dispatchEvent(new Event('change', { bubbles: true }));
-    showToast(`Odometer ${val.toLocaleString()} km filled into form`, "success");
+    showToast(`Odometer ${formatOdometerDisplay(val)} km filled into form`, "success");
     setTimeout(() => {
       targetInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
       targetInput.focus();
@@ -7108,8 +8056,8 @@ async function saveOdometerDirectToVehicle() {
   }
 
   const confirmedInput = document.getElementById('ocrConfirmedValue');
-  const val = parseInt(confirmedInput?.value, 10);
-  if (!val || isNaN(val) || val <= 0) {
+  const val = parseOdometerInputValue(confirmedInput?.value);
+  if (isNaN(val) || val <= 0) {
     showToast("Please enter a valid odometer reading", "error");
     return;
   }
@@ -7126,7 +8074,7 @@ async function saveOdometerDirectToVehicle() {
   updateVehicleUI();
   calculateCarMetrics();
   closeOdometerScanner();
-  showToast(`Car odometer saved & dashboard updated to ${val.toLocaleString()} km!`, "success");
+  showToast(`Car odometer saved & dashboard updated to ${formatOdometerDisplay(val)} km!`, "success");
 
   try {
     if (activeVehicleId && !activeVehicleId.startsWith('car_')) {
@@ -7363,7 +8311,8 @@ async function saveCarExpenseEntry() {
   const amount = parseFloat(document.getElementById('carExpAmount').value) || 0;
   const dateVal = document.getElementById('carExpDate').value;
   const vehicleId = document.getElementById('carExpVehicleSelect').value;
-  const odometer = parseInt(document.getElementById('carExpOdometer').value, 10) || 0;
+  const rawCarExpOdo = parseFloat(document.getElementById('carExpOdometer').value);
+  const odometer = !isNaN(rawCarExpOdo) && rawCarExpOdo > 0 ? Math.round(rawCarExpOdo * 10) / 10 : 0;
   const notes = document.getElementById('carExpNotes').value.trim();
 
   if (!vehicleId) {
@@ -7501,8 +8450,10 @@ async function saveCarMaintenanceEntry() {
   const category = document.getElementById('maintCategory').value;
   const cost = parseFloat(document.getElementById('maintCost').value) || 0;
   const dateVal = document.getElementById('maintDate').value;
-  const serviceOdometer = parseInt(document.getElementById('maintOdometer').value, 10) || 0;
-  const nextServiceOdometer = parseInt(document.getElementById('maintNextOdometer').value, 10) || (serviceOdometer + 5000);
+  const rawSvcOdo = parseFloat(document.getElementById('maintOdometer').value);
+  const serviceOdometer = !isNaN(rawSvcOdo) && rawSvcOdo > 0 ? Math.round(rawSvcOdo * 10) / 10 : 0;
+  const rawNextOdo = parseFloat(document.getElementById('maintNextOdometer').value);
+  const nextServiceOdometer = !isNaN(rawNextOdo) && rawNextOdo > 0 ? Math.round(rawNextOdo * 10) / 10 : (serviceOdometer + 5000);
   const notes = document.getElementById('maintNotes').value.trim();
 
   if (!activeVehicleId) {
@@ -7760,8 +8711,8 @@ function setCarOverviewFilter(filter) {
 
 function calculateCarMetrics() {
   const currentOdo = getLatestVehicleOdometer(activeVehicleId);
-  const initialOdo = activeVehicle?.initialOdometer || 0;
-  const totalDistance = Math.max(0, currentOdo - initialOdo);
+  const initialOdo = Number(activeVehicle?.initialOdometer) || 0;
+  const totalDistance = Math.max(0, Math.round((currentOdo - initialOdo) * 10) / 10);
 
   const now = new Date();
   const isToday = carOverviewFilter === 'today';
