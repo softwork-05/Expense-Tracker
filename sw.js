@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smartflow-cache-v7.4';
+const CACHE_NAME = 'smartflow-cache-v7.5';
 const ASSETS = [
   './',
   './index.html',
