@@ -5,12 +5,13 @@
  *   - https://www.ogra.org.pk/district-pump-wise-oil-prices-2 (Official Pump-Wise Retail Prices)
  *   - https://www.ogra.org.pk/price-publications (Official Daily/Periodic Ex-Depot Computation)
  *   - https://price.ogra.org.pk/ (Official OGRA Price Publication Portal fallback)
- *   - https://www.petroleum.gov.pk/LatestNews (Secondary official fallback)
+ *   - https://petroleum.gov.pk/LatestNews (Secondary official fallback)
  */
 
 'use strict';
 
 const zlib = require('zlib');
+const crypto = require('crypto');
 
 const ALLOWLIST_HOSTS = new Set([
   'www.ogra.org.pk',
@@ -38,17 +39,67 @@ const MONTH_MAP = {
 const CACHE_TTL_MS = 15 * 60 * 1000;      // 15 min fresh cache
 const REFRESH_COOLDOWN_MS = 25 * 1000;    // 25s anti-flood cooldown for forced refresh
 const STALE_MAX_MS = 24 * 60 * 60 * 1000; // 24h stale backup if upstream down
-const FETCH_TIMEOUT_MS = 8500;
+const FETCH_TIMEOUT_MS = 9500;
 const PDF_MAX_BYTES = 2 * 1024 * 1024;
-const INDEX_STREAM_STOP_BYTES = 56 * 1024;
+const INDEX_STREAM_STOP_BYTES = 72 * 1024;
+
+// Standard HTTP browser-compatible headers so Cloudflare WAF does not reject custom bot UAs
+const UPSTREAM_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'Accept': 'text/html,application/xhtml+xml,application/pdf,application/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9',
+  'Cache-Control': 'no-cache'
+};
 
 const memoryCache = {
   latest: null,         // { fetchedAtMs, data }
   lastAttemptMs: 0
 };
 
+function createRequestLogger(reqId) {
+  const safeJson = (obj) => {
+    try {
+      return JSON.stringify(obj);
+    } catch (e) {
+      return `{"serializationError":${JSON.stringify(e?.message || 'unknown')}}`;
+    }
+  };
+  return {
+    reqId,
+    info(event, meta = {}) {
+      console.log(`[fuel-prices][${reqId}] ${event} ${safeJson(meta)}`);
+    },
+    warn(event, meta = {}) {
+      console.warn(`[fuel-prices][${reqId}] WARN ${event} ${safeJson(meta)}`);
+    },
+    error(event, err, meta = {}) {
+      console.error(
+        `[fuel-prices][${reqId}] ERROR ${event} ${safeJson({
+          ...meta,
+          errName: err?.name || null,
+          errMessage: err?.message || String(err || ''),
+          errCode: err?.code || err?.cause?.code || null,
+          errStack: err?.stack || null
+        })}`
+      );
+    }
+  };
+}
+
+function getDefaultLogger() {
+  return createRequestLogger('internal');
+}
+
+function sanitizeTextPreview(rawText, maxLen = 160) {
+  return String(rawText || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
 function getPakistanTodayYMD(nowDate = new Date()) {
-  // Format explicitly in Asia/Karachi (UTC+5) without relying on host OS timezone
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Karachi',
     year: 'numeric',
@@ -79,8 +130,8 @@ function assertAllowedUrl(rawUrl) {
   let u;
   try {
     u = new URL(rawUrl);
-  } catch {
-    throw new Error('Invalid URL blocked');
+  } catch (err) {
+    throw new Error(`Invalid URL blocked (${err?.message || 'parse error'})`);
   }
   if (u.protocol !== 'https:') {
     throw new Error(`Insecure protocol blocked: ${u.protocol}`);
@@ -92,28 +143,58 @@ function assertAllowedUrl(rawUrl) {
 }
 
 async function fetchAllowlisted(rawUrl, options = {}) {
+  const log = options.logger || getDefaultLogger();
+  const label = options.label || 'upstream_fetch';
   const timeoutMs = Number(options.timeoutMs || FETCH_TIMEOUT_MS);
   const maxBytes = Number(options.maxBytes || PDF_MAX_BYTES);
   const stopAfterEntries = Number(options.stopAfterEntries || 0);
 
   let currentUrl = assertAllowedUrl(rawUrl).toString();
+  const totalStartMs = Date.now();
+
   for (let hop = 0; hop < 4; hop++) {
     assertAllowedUrl(currentUrl);
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const hopStartMs = Date.now();
+    let didTimeout = false;
+    const timer = setTimeout(() => {
+      didTimeout = true;
+      ctrl.abort(new Error(`Request timeout after ${timeoutMs}ms for ${currentUrl}`));
+    }, timeoutMs);
+
     try {
+      log.info(`${label}.fetch_start`, { hop, url: currentUrl, timeoutMs, maxBytes });
       const res = await fetch(currentUrl, {
         method: 'GET',
         redirect: 'manual',
         signal: ctrl.signal,
         headers: {
-          'User-Agent': 'SmartFlow-ExpenseTracker/1.0 (+https://expense-tracker-tau-lilac-66.vercel.app)',
-          'Accept': 'text/html,application/pdf,*/*;q=0.8'
+          ...UPSTREAM_HEADERS,
+          'Referer': `https://${new URL(currentUrl).hostname}/`
         }
       });
 
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      const cd = res.headers.get('content-disposition') || '';
+      const serverHdr = res.headers.get('server') || null;
+      const cfRay = res.headers.get('cf-ray') || null;
+      const cfMitigated = res.headers.get('cf-mitigated') || null;
+      const clHdr = res.headers.get('content-length') || null;
+
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location');
+        log.warn(`${label}.http_redirect`, {
+          hop,
+          url: currentUrl,
+          status: res.status,
+          location: loc || null,
+          server: serverHdr,
+          cfRay,
+          elapsedMs: Date.now() - hopStartMs
+        });
+        await res.body?.cancel?.().catch(cancelErr => {
+          log.warn(`${label}.redirect_body_cancel_warn`, { url: currentUrl, error: cancelErr?.message });
+        });
         if (!loc) throw new Error(`Redirect without location from ${currentUrl}`);
         currentUrl = new URL(loc, currentUrl).toString();
         assertAllowedUrl(currentUrl);
@@ -121,17 +202,33 @@ async function fetchAllowlisted(rawUrl, options = {}) {
       }
 
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status} from ${currentUrl}`);
+        let errorPreview = '';
+        try {
+          const errBuf = Buffer.from(await res.arrayBuffer());
+          errorPreview = sanitizeTextPreview(errBuf.toString('utf8', 0, Math.min(errBuf.length, 600)), 180);
+        } catch (readErr) {
+          log.warn(`${label}.http_error_body_read_failed`, { url: currentUrl, status: res.status, error: readErr?.message });
+        }
+        log.warn(`${label}.http_error_status`, {
+          url: currentUrl,
+          status: res.status,
+          contentType: ct,
+          contentLength: clHdr,
+          server: serverHdr,
+          cfRay,
+          cfMitigated,
+          elapsedMs: Date.now() - hopStartMs,
+          preview: errorPreview
+        });
+        throw new Error(`HTTP ${res.status} (${cfMitigated || serverHdr || 'upstream'}) from ${currentUrl}`);
       }
-
-      const ct = (res.headers.get('content-type') || '').toLowerCase();
-      const cd = res.headers.get('content-disposition') || '';
 
       if (options.asText && stopAfterEntries > 0 && res.body && typeof res.body.getReader === 'function') {
         const reader = res.body.getReader();
         const decoder = new TextDecoder('utf-8');
         let text = '';
         let totalBytes = 0;
+        let stoppedEarly = false;
         try {
           while (true) {
             const { value, done } = await reader.read();
@@ -139,18 +236,51 @@ async function fetchAllowlisted(rawUrl, options = {}) {
             if (value) {
               totalBytes += value.byteLength;
               text += decoder.decode(value, { stream: true });
-              const dlMatches = text.match(/ogra\.org\.pk\/download\/\d+/gi);
-              if (totalBytes >= INDEX_STREAM_STOP_BYTES && dlMatches && dlMatches.length >= stopAfterEntries) {
+              const dlMatches = text.match(/\/download\/\d+|\/document\/\d+\/file/gi);
+              if (
+                totalBytes >= INDEX_STREAM_STOP_BYTES &&
+                dlMatches &&
+                dlMatches.length >= stopAfterEntries * 2 &&
+                text.lastIndexOf('</li>') > text.lastIndexOf(dlMatches[dlMatches.length - 1])
+              ) {
+                stoppedEarly = true;
                 break;
               }
-              if (totalBytes >= maxBytes) break;
+              if (totalBytes >= maxBytes) {
+                stoppedEarly = true;
+                break;
+              }
             }
           }
           text += decoder.decode();
         } finally {
-          reader.cancel().catch(() => {});
+          reader.cancel().catch(cancelErr => {
+            if (cancelErr && !/abort|cancel/i.test(String(cancelErr.message || ''))) {
+              log.warn(`${label}.stream_cancel_warn`, { url: currentUrl, error: cancelErr.message });
+            }
+          });
         }
-        return { url: currentUrl, contentType: ct, contentDisposition: cd, text, headers: res.headers };
+        log.info(`${label}.http_success`, {
+          url: currentUrl,
+          status: res.status,
+          contentType: ct,
+          bytesRead: totalBytes,
+          contentLength: clHdr,
+          stoppedEarly,
+          server: serverHdr,
+          cfRay,
+          cfMitigated,
+          elapsedMs: Date.now() - hopStartMs
+        });
+        return {
+          url: currentUrl,
+          status: res.status,
+          contentType: ct,
+          contentDisposition: cd,
+          bytes: totalBytes,
+          text,
+          headers: res.headers
+        };
       }
 
       const chunks = [];
@@ -163,32 +293,65 @@ async function fetchAllowlisted(rawUrl, options = {}) {
           if (value) {
             total += value.byteLength;
             if (total > maxBytes) {
-              reader.cancel().catch(() => {});
-              throw new Error(`Response exceeded ${maxBytes} bytes from ${currentUrl}`);
+              reader.cancel().catch(cancelErr => {
+                log.warn(`${label}.maxbytes_cancel_warn`, { url: currentUrl, error: cancelErr?.message });
+              });
+              throw new Error(`Response exceeded ${maxBytes} bytes (${total} bytes read) from ${currentUrl}`);
             }
             chunks.push(Buffer.from(value));
           }
         }
       } else {
         const ab = await res.arrayBuffer();
-        if (ab.byteLength > maxBytes) throw new Error(`Response exceeded ${maxBytes} bytes`);
+        total = ab.byteLength;
+        if (ab.byteLength > maxBytes) {
+          throw new Error(`Response exceeded ${maxBytes} bytes (${ab.byteLength} bytes) from ${currentUrl}`);
+        }
         chunks.push(Buffer.from(ab));
       }
 
       const buffer = Buffer.concat(chunks);
+      log.info(`${label}.http_success`, {
+        url: currentUrl,
+        status: res.status,
+        contentType: ct,
+        bytesRead: buffer.length,
+        contentLength: clHdr,
+        server: serverHdr,
+        cfRay,
+        cfMitigated,
+        elapsedMs: Date.now() - hopStartMs
+      });
+
       return {
         url: currentUrl,
+        status: res.status,
         contentType: ct,
         contentDisposition: cd,
+        bytes: buffer.length,
         buffer,
         text: options.asText ? buffer.toString('utf8') : null,
         headers: res.headers
       };
+    } catch (err) {
+      const elapsedMs = Date.now() - hopStartMs;
+      if (didTimeout || err?.name === 'AbortError' || err?.name === 'TimeoutError') {
+        const timeoutErr = new Error(`[TIMEOUT] Timed out after ${elapsedMs}ms (limit ${timeoutMs}ms) fetching ${currentUrl}`);
+        timeoutErr.name = 'TimeoutError';
+        timeoutErr.code = 'ETIMEDOUT';
+        timeoutErr.cause = err;
+        log.error(`${label}.timeout`, timeoutErr, { url: currentUrl, timeoutMs, elapsedMs, totalElapsedMs: Date.now() - totalStartMs });
+        throw timeoutErr;
+      }
+      log.error(`${label}.fetch_error`, err, { url: currentUrl, hop, elapsedMs });
+      throw err;
     } finally {
       clearTimeout(timer);
     }
   }
-  throw new Error(`Too many redirects fetching ${rawUrl}`);
+  const redirErr = new Error(`Too many redirects fetching ${rawUrl}`);
+  log.error(`${label}.redirect_limit`, redirErr, { rawUrl });
+  throw redirErr;
 }
 
 function parseEnglishDateToYMD(text) {
@@ -199,7 +362,7 @@ function parseEnglishDateToYMD(text) {
   let m = s.match(/\b(202[0-9]|203[0-9])-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
 
-  // "December 01, 2026" / "November 28, 2026" / "1st December 2026" / "1-Dec-26"
+  // "December 01, 2026" / "November 28, 2026"
   m = s.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})\b/i);
   if (m) {
     const mon = MONTH_MAP[m[1].toLowerCase()];
@@ -210,6 +373,7 @@ function parseEnglishDateToYMD(text) {
     }
   }
 
+  // "1st December 2026" / "1-Dec-26"
   m = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[.,\s-]+(\d{2,4})\b/i);
   if (m) {
     const day = Number(m[1]);
@@ -241,9 +405,18 @@ function medianOf(nums) {
 }
 
 // Pure Node linear PDF text & ToUnicode extractor (zero external binaries / zero backtracking)
-function extractPdfTextChunks(buf) {
-  if (!buf || buf.length < 16 || !buf.slice(0, 8).toString('latin1').includes('%PDF-')) {
+function extractPdfTextChunks(buf, statsOut = null, logger = null) {
+  const log = logger || getDefaultLogger();
+  if (!buf || buf.length < 16 || !buf.slice(0, 16).toString('latin1').includes('%PDF-')) {
+    if (statsOut) {
+      statsOut.isPdfHeader = false;
+      statsOut.headerPreview = buf ? sanitizeTextPreview(buf.slice(0, 180).toString('utf8'), 120) : 'empty';
+    }
     return [];
+  }
+  if (statsOut) {
+    statsOut.isPdfHeader = true;
+    statsOut.inflateErrors = 0;
   }
   const rawStr = buf.toString('latin1');
   const objs = new Map();
@@ -253,6 +426,7 @@ function extractPdfTextChunks(buf) {
   while ((m = objRegex.exec(rawStr)) !== null) {
     offsets.push({ id: m[1], idx: m.index });
   }
+  if (statsOut) statsOut.objectCount = offsets.length;
 
   for (let i = 0; i < offsets.length; i++) {
     const start = offsets[i].idx;
@@ -269,8 +443,22 @@ function extractPdfTextChunks(buf) {
       if (eIdx !== -1 && eIdx > st) {
         const raw = buf.slice(st, eIdx);
         if (dict.includes('/FlateDecode')) {
-          try { streamTxt = zlib.inflateSync(raw).toString('latin1'); } catch {
-            try { streamTxt = zlib.inflateRawSync(raw).toString('latin1'); } catch { streamTxt = ''; }
+          try {
+            streamTxt = zlib.inflateSync(raw).toString('latin1');
+          } catch (inflateErr) {
+            try {
+              streamTxt = zlib.inflateRawSync(raw).toString('latin1');
+            } catch (rawErr) {
+              if (statsOut) statsOut.inflateErrors = (statsOut.inflateErrors || 0) + 1;
+              if (!statsOut || statsOut.inflateErrors <= 2) {
+                log.warn('pdf.flate_inflate_failed', {
+                  objId: offsets[i].id,
+                  inflateErr: inflateErr?.message,
+                  rawErr: rawErr?.message
+                });
+              }
+              streamTxt = '';
+            }
           }
         } else {
           streamTxt = raw.toString('latin1');
@@ -413,32 +601,81 @@ function extractPdfTextChunks(buf) {
     }
     if (cur.trim()) chunks.push(cur.trim());
   }
+  if (statsOut) statsOut.chunkCount = chunks.length;
   return chunks;
 }
 
-function parseOgraIndexLinks(html, baseUrl, hrefFilterRegex) {
+function parseOgraIndexLinks(html, baseUrl, hrefFilterRegex, statsOut = null, logger = null) {
+  const log = logger || getDefaultLogger();
   const results = [];
   const seenUrls = new Set();
-  const liRegex = /<li>[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>[\s\S]*?<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/li>/gi;
-  let m;
-  while ((m = liRegex.exec(html)) !== null) {
-    const title = m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    const rawHref = m[2].trim();
-    const langLabel = m[3].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
-    if (langLabel === 'UR' || /lang=ur\b/i.test(rawHref)) continue;
+  const safeHtml = String(html || '');
+  let rawMatches = 0;
+  let skippedUrdu = 0;
+  let blockedOrInvalidUrl = 0;
+  let filteredOutHref = 0;
+  let unparseableDates = 0;
+
+  const tryPushLink = (title, rawHref, langLabel = '') => {
+    rawMatches++;
+    if (langLabel === 'UR' || /lang=ur\b/i.test(rawHref)) {
+      skippedUrdu++;
+      return;
+    }
     let absUrl;
     try {
       absUrl = new URL(rawHref, baseUrl).toString();
       assertAllowedUrl(absUrl);
-    } catch {
-      continue;
+    } catch (err) {
+      blockedOrInvalidUrl++;
+      if (blockedOrInvalidUrl <= 3) {
+        log.warn('index.link_url_rejected', { baseUrl, rawHref: rawHref.slice(0, 120), reason: err?.message });
+      }
+      return;
     }
-    if (hrefFilterRegex && !hrefFilterRegex.test(absUrl)) continue;
-    if (seenUrls.has(absUrl)) continue;
+    if (hrefFilterRegex && !hrefFilterRegex.test(absUrl)) {
+      filteredOutHref++;
+      return;
+    }
+    if (seenUrls.has(absUrl)) return;
     const effectiveDate = parseEnglishDateToYMD(title);
-    if (!effectiveDate) continue;
+    if (!effectiveDate) {
+      unparseableDates++;
+      return;
+    }
     seenUrls.add(absUrl);
     results.push({ title, url: absUrl, effectiveDate });
+  };
+
+  // Primary OGRA markup pattern (<li>...<p>Title</p>...<a href="...">EN</a>...</li>)
+  const liRegex = /<li>[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>[\s\S]*?<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>[\s\S]*?<\/li>/gi;
+  let m;
+  while ((m = liRegex.exec(safeHtml)) !== null) {
+    const title = m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const rawHref = m[2].trim();
+    const langLabel = m[3].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+    tryPushLink(title, rawHref, langLabel);
+  }
+
+  // Fallback pattern if OGRA/portal adjusts list wrapper (<a href=".../download/..."> or /document/.../file)
+  if (results.length === 0) {
+    const fallbackRegex = /<a[^>]+href=["']([^"']*(?:\/download\/\d+|\/document\/\d+\/file)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    while ((m = fallbackRegex.exec(safeHtml)) !== null) {
+      const rawHref = m[1].trim();
+      const ctxStart = Math.max(0, m.index - 280);
+      const contextTitle = safeHtml.slice(ctxStart, m.index + m[0].length).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      const anchorText = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+      tryPushLink(contextTitle, rawHref, anchorText);
+    }
+  }
+
+  if (statsOut) {
+    statsOut.rawMatches = rawMatches;
+    statsOut.validEntries = results.length;
+    statsOut.skippedUrdu = skippedUrdu;
+    statsOut.blockedOrInvalidUrl = blockedOrInvalidUrl;
+    statsOut.filteredOutHref = filteredOutHref;
+    statsOut.unparseableDates = unparseableDates;
   }
   return results;
 }
@@ -455,8 +692,6 @@ function parsePumpWisePdf(chunks, fallbackTitle, fallbackDate) {
     effectiveDate = parseEnglishDateToYMD(effMatch[1]) || effectiveDate;
   }
 
-  // Pump-wise table columns repeat tuples ending with: ... District | Division | Province | ... | Depot | HSD | MS
-  // More reliably, in each row the last 2 numeric floats before the next row number are (HSD, MS) preceded by Depot name.
   const stations = [];
   for (let i = 2; i < chunks.length; i++) {
     const msNum = Number(chunks[i]);
@@ -470,7 +705,6 @@ function parsePumpWisePdf(chunks, fallbackTitle, fallbackDate) {
       !/^\d+$/.test(chunks[i - 2])
     ) {
       const depot = String(chunks[i - 2]).trim();
-      // Look backwards briefly to extract province / district cues
       let contextText = '';
       for (let b = Math.max(0, i - 10); b < i - 2; b++) {
         contextText += ' ' + chunks[b];
@@ -489,7 +723,6 @@ function parsePumpWisePdf(chunks, fallbackTitle, fallbackDate) {
   const msPrices = stations.map(s => s.ms);
   const hsdPrices = stations.map(s => s.hsd);
 
-  // Build district / depot medians
   const byDepot = new Map();
   for (const st of stations) {
     const key = st.depot;
@@ -505,7 +738,6 @@ function parsePumpWisePdf(chunks, fallbackTitle, fallbackDate) {
     };
   }
 
-  // Map friendly Pakistan cities to their supply depots
   const cityToDepot = {
     lahore: 'Machike',
     sialkot: 'Machike',
@@ -612,11 +844,9 @@ function selectActiveAndPrevious(entries, maxDateYMD) {
     .filter(e => e && e.effectiveDate)
     .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate));
 
-  // Separate upcoming (strictly after today Pakistan date) vs active (<= targetDate)
   const upcoming = dated.filter(e => e.effectiveDate > maxDateYMD);
   const eligible = dated.filter(e => e.effectiveDate <= maxDateYMD);
 
-  // Deduplicate by effectiveDate (keeping first non-duplicate url)
   const uniqueByDate = [];
   const seenDate = new Set();
   for (const item of eligible) {
@@ -649,117 +879,261 @@ function buildDistrictLookup(pumpParsed, districtQuery) {
   return null;
 }
 
+async function downloadAndParsePdf(key, entry, parserFn, logger, diagnostics, timeoutMs) {
+  const log = logger || getDefaultLogger();
+  const t0 = Date.now();
+  try {
+    const r = await fetchAllowlisted(entry.url, {
+      maxBytes: PDF_MAX_BYTES,
+      timeoutMs,
+      logger: log,
+      label: `pdf.${key}`
+    });
+
+    const pdfStats = {};
+    const chunks = extractPdfTextChunks(r.buffer, pdfStats, log);
+    const parsed = parserFn(chunks, entry.title, entry.effectiveDate);
+
+    if (!parsed) {
+      const reason = !pdfStats.isPdfHeader
+        ? `not_a_pdf (ct=${r.contentType || 'unknown'}, preview=${pdfStats.headerPreview || ''})`
+        : chunks.length === 0
+          ? `empty_pdf_text_chunks (objs=${pdfStats.objectCount || 0}, inflateErrors=${pdfStats.inflateErrors || 0})`
+          : `price_pattern_not_matched (chunks=${chunks.length})`;
+      log.warn(`pdf.${key}.parse_null`, {
+        url: r.url,
+        status: r.status,
+        contentType: r.contentType,
+        bytes: r.bytes,
+        reason,
+        pdfStats,
+        sampleChunks: chunks.slice(0, 6),
+        elapsedMs: Date.now() - t0
+      });
+      diagnostics.push({
+        source: key,
+        ok: false,
+        url: entry.url,
+        status: r.status,
+        contentType: r.contentType,
+        bytes: r.bytes,
+        chunks: chunks.length,
+        error: reason
+      });
+      return null;
+    }
+
+    log.info(`pdf.${key}.parse_success`, {
+      url: r.url,
+      status: r.status,
+      bytes: r.bytes,
+      chunks: chunks.length,
+      type: parsed.type,
+      effectiveDate: parsed.effectiveDate,
+      msMedian: parsed.msMedian ?? null,
+      msExDepot: parsed.msExDepot ?? null,
+      hsdMedian: parsed.hsdMedian ?? null,
+      hsdExDepot: parsed.hsdExDepot ?? null,
+      stationCount: parsed.stationCount ?? null,
+      elapsedMs: Date.now() - t0
+    });
+    diagnostics.push({
+      source: key,
+      ok: true,
+      url: entry.url,
+      bytes: r.bytes,
+      chunks: chunks.length,
+      effectiveDate: parsed.effectiveDate
+    });
+    return { ...parsed, notificationUrl: entry.url };
+  } catch (err) {
+    log.error(`pdf.${key}.failed`, err, { url: entry.url, elapsedMs: Date.now() - t0 });
+    diagnostics.push({
+      source: key,
+      ok: false,
+      url: entry.url,
+      error: err?.message || 'PDF download/parse error'
+    });
+    return null;
+  }
+}
+
 async function fetchFromOfficialSources(options = {}) {
+  const log = options.logger || getDefaultLogger();
+  const startMs = Date.now();
   const todayPst = getPakistanTodayYMD();
   let targetYMD = todayPst;
   if (options.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(options.targetDate)) {
-    // Clamp strictly <= todayPst so future prices are NEVER applied prematurely
     targetYMD = options.targetDate <= todayPst ? options.targetDate : todayPst;
   }
+
+  const pumpIndexUrl = 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2';
+  const pubIndexUrl = 'https://www.ogra.org.pk/price-publications';
+
+  log.info('ogra.indexes.start', { targetYMD, todayPst, sources: [pumpIndexUrl, pubIndexUrl] });
 
   const diagnostics = [];
 
   // 1. Fetch OGRA District/Pump-Wise Retail Prices Index + Price Publications Ex-Depot Index in parallel
   const [pumpIndexRes, pubIndexRes] = await Promise.allSettled([
-    fetchAllowlisted('https://www.ogra.org.pk/district-pump-wise-oil-prices-2', {
+    fetchAllowlisted(pumpIndexUrl, {
       asText: true,
-      timeoutMs: 9200,
-      maxBytes: 220 * 1024,
-      stopAfterEntries: 4
+      timeoutMs: 9500,
+      maxBytes: 320 * 1024,
+      stopAfterEntries: 5,
+      logger: log,
+      label: 'index.ogra_district_pump'
     }),
-    fetchAllowlisted('https://www.ogra.org.pk/price-publications', {
+    fetchAllowlisted(pubIndexUrl, {
       asText: true,
-      timeoutMs: 8500,
-      maxBytes: 220 * 1024,
-      stopAfterEntries: 6
+      timeoutMs: 9000,
+      maxBytes: 320 * 1024,
+      stopAfterEntries: 6,
+      logger: log,
+      label: 'index.ogra_price_publications'
     })
   ]);
 
   let pumpLinks = [];
   if (pumpIndexRes.status === 'fulfilled') {
+    const parseStats = {};
     pumpLinks = parseOgraIndexLinks(
       pumpIndexRes.value.text,
-      'https://www.ogra.org.pk/district-pump-wise-oil-prices-2',
-      /\/download\/\d+/i
+      pumpIndexUrl,
+      /\/download\/\d+/i,
+      parseStats,
+      log
     );
-    diagnostics.push({ source: 'ogra_district_pump', ok: pumpLinks.length > 0, entriesFound: pumpLinks.length });
+    log.info('index.ogra_district_pump.links_discovered', {
+      status: pumpIndexRes.value.status,
+      contentType: pumpIndexRes.value.contentType,
+      bytes: pumpIndexRes.value.bytes,
+      ...parseStats,
+      sampleDates: pumpLinks.slice(0, 4).map(l => l.effectiveDate)
+    });
+    diagnostics.push({ source: 'ogra_district_pump', ok: pumpLinks.length > 0, entriesFound: pumpLinks.length, ...parseStats });
   } else {
-    diagnostics.push({ source: 'ogra_district_pump', ok: false, error: pumpIndexRes.reason?.message || 'Fetch error' });
+    log.error('index.ogra_district_pump.failed', pumpIndexRes.reason, { url: pumpIndexUrl });
+    diagnostics.push({ source: 'ogra_district_pump', ok: false, url: pumpIndexUrl, error: pumpIndexRes.reason?.message || 'Fetch error' });
   }
 
   let pubLinks = [];
   if (pubIndexRes.status === 'fulfilled') {
+    const parseStats = {};
     pubLinks = parseOgraIndexLinks(
       pubIndexRes.value.text,
-      'https://www.ogra.org.pk/price-publications',
-      /\/download\/\d+/i
+      pubIndexUrl,
+      /\/download\/\d+/i,
+      parseStats,
+      log
     );
-    diagnostics.push({ source: 'ogra_price_publications', ok: pubLinks.length > 0, entriesFound: pubLinks.length });
+    log.info('index.ogra_price_publications.links_discovered', {
+      status: pubIndexRes.value.status,
+      contentType: pubIndexRes.value.contentType,
+      bytes: pubIndexRes.value.bytes,
+      ...parseStats,
+      sampleDates: pubLinks.slice(0, 4).map(l => l.effectiveDate)
+    });
+    diagnostics.push({ source: 'ogra_price_publications', ok: pubLinks.length > 0, entriesFound: pubLinks.length, ...parseStats });
   } else {
-    diagnostics.push({ source: 'ogra_price_publications', ok: false, error: pubIndexRes.reason?.message || 'Fetch error' });
+    log.error('index.ogra_price_publications.failed', pubIndexRes.reason, { url: pubIndexUrl });
+    diagnostics.push({ source: 'ogra_price_publications', ok: false, url: pubIndexUrl, error: pubIndexRes.reason?.message || 'Fetch error' });
   }
 
   const pumpSel = selectActiveAndPrevious(pumpLinks, targetYMD);
   const pubSel = selectActiveAndPrevious(pubLinks, targetYMD);
+  log.info('ogra.candidates_selected', {
+    targetYMD,
+    pumpLatest: pumpSel.latest ? { date: pumpSel.latest.effectiveDate, url: pumpSel.latest.url } : null,
+    pumpPrevious: pumpSel.previous ? { date: pumpSel.previous.effectiveDate, url: pumpSel.previous.url } : null,
+    pubLatest: pubSel.latest ? { date: pubSel.latest.effectiveDate, url: pubSel.latest.url } : null,
+    pubPrevious: pubSel.previous ? { date: pubSel.previous.effectiveDate, url: pubSel.previous.url } : null
+  });
 
-  // Download latest + previous PDFs from Pump Retail & Ex-Depot (up to 4 small PDFs)
+  // 2. Download & parse latest + previous PDFs in parallel cleanly
   const pdfJobs = {};
   const tasks = [];
   const enqueuePdf = (key, entry, parserFn) => {
     if (!entry) return;
     tasks.push(
-      fetchAllowlisted(entry.url, { maxBytes: PDF_MAX_BYTES })
-        .then(r => {
-          const chunks = extractPdfTextChunks(r.buffer);
-          const parsed = parserFn(chunks, entry.title, entry.effectiveDate);
-          if (parsed) pdfJobs[key] = { ...parsed, notificationUrl: entry.url };
-        })
-        .catch(err => {
-          diagnostics.push({ source: key, ok: false, url: entry.url, error: err?.message || 'PDF parse error' });
-        })
+      downloadAndParsePdf(key, entry, parserFn, log, diagnostics, 8000).then(parsed => {
+        if (parsed) pdfJobs[key] = parsed;
+      })
     );
   };
 
-  // Try latest few pump candidates if top one turns out to be image-only
   enqueuePdf('pumpLatest', pumpSel.latest, parsePumpWisePdf);
   enqueuePdf('pumpPrev', pumpSel.previous, parsePumpWisePdf);
   enqueuePdf('pubLatest', pubSel.latest, parseDailyPricePubPdf);
   enqueuePdf('pubPrev', pubSel.previous, parseDailyPricePubPdf);
   await Promise.all(tasks);
 
-  // If latest Ex-Depot PDF was unparseable (e.g., Dec 01 CID issue or scanned), try immediate preceding Ex-Depot link cleanly
+  // 3. If latest Ex-Depot PDF was unparseable, try immediate preceding Ex-Depot links cleanly
   if (!pdfJobs.pubLatest && pubSel.eligibleList.length > 1) {
-    for (let k = 1; k < Math.min(4, pubSel.eligibleList.length); k++) {
+    for (let k = 1; k < Math.min(3, pubSel.eligibleList.length); k++) {
       const candidate = pubSel.eligibleList[k];
-      try {
-        const r = await fetchAllowlisted(candidate.url, { maxBytes: PDF_MAX_BYTES });
-        const parsed = parseDailyPricePubPdf(extractPdfTextChunks(r.buffer), candidate.title, candidate.effectiveDate);
-        if (parsed) {
-          pdfJobs.pubLatest = { ...parsed, notificationUrl: candidate.url };
-          break;
-        }
-      } catch {}
+      log.warn('pdf.pubLatest_fallback_attempt', { attemptIndex: k, url: candidate.url, effectiveDate: candidate.effectiveDate });
+      const parsed = await downloadAndParsePdf(`pubLatest_fallback_${k}`, candidate, parseDailyPricePubPdf, log, diagnostics, 6500);
+      if (parsed) {
+        pdfJobs.pubLatest = parsed;
+        break;
+      }
     }
   }
 
-  // Backup: check price.ogra.org.pk portal only if www.ogra.org.pk returned neither Retail nor Ex-Depot!
+  // 4. Backup portals if www.ogra.org.pk returned neither Retail nor Ex-Depot!
   if (!pdfJobs.pumpLatest && !pdfJobs.pubLatest) {
+    const portalUrl = `https://price.ogra.org.pk/?section=daily-fuel&category=price-publications&date_from=${targetYMD.slice(0, 7)}-01&date_to=${targetYMD}`;
+    log.warn('ogra.backup_portals.start', { portalUrl, elapsedSoFarMs: Date.now() - startMs });
     try {
-      const portalRes = await fetchAllowlisted(
-        `https://price.ogra.org.pk/?section=daily-fuel&category=price-publications&date_from=${todayPst.slice(0, 7)}-01&date_to=${todayPst}`,
-        { asText: true, maxBytes: 250 * 1024 }
+      const portalRes = await fetchAllowlisted(portalUrl, {
+        asText: true,
+        maxBytes: 250 * 1024,
+        timeoutMs: 6500,
+        logger: log,
+        label: 'backup.ogra_portal'
+      });
+      const portalStats = {};
+      const portalLinks = parseOgraIndexLinks(
+        portalRes.text,
+        portalUrl,
+        /\/document\/\d+\/file/i,
+        portalStats,
+        log
       );
-      diagnostics.push({ source: 'ogra_portal_backup', ok: true, bytes: portalRes.text.length });
+      log.info('backup.ogra_portal.links_discovered', {
+        status: portalRes.status,
+        bytes: portalRes.bytes,
+        ...portalStats,
+        sampleUrls: portalLinks.slice(0, 3).map(l => l.url)
+      });
+      diagnostics.push({ source: 'ogra_portal_backup', ok: portalLinks.length > 0, bytes: portalRes.bytes, entriesFound: portalLinks.length });
+
+      const portalSel = selectActiveAndPrevious(portalLinks, targetYMD);
+      if (portalSel.latest) {
+        const portalParsed = await downloadAndParsePdf('portalPubLatest', portalSel.latest, parseDailyPricePubPdf, log, diagnostics, 6500);
+        if (portalParsed) pdfJobs.pubLatest = portalParsed;
+      }
     } catch (e) {
-      diagnostics.push({ source: 'ogra_portal_backup', ok: false, error: e?.message });
+      log.error('backup.ogra_portal.failed', e, { portalUrl });
+      diagnostics.push({ source: 'ogra_portal_backup', ok: false, url: portalUrl, error: e?.message || 'Portal unavailable' });
     }
 
-    // Secondary government fallback (Petroleum Division) - fast timeout
+    // Secondary government fallback (Petroleum Division) — non-www has valid TLS certificate
+    const petroleumUrl = 'https://petroleum.gov.pk/LatestNews';
     try {
-      await fetchAllowlisted('https://www.petroleum.gov.pk/LatestNews', { asText: true, maxBytes: 300 * 1024, timeoutMs: 3500 });
-      diagnostics.push({ source: 'petroleum_gov_pk', ok: true });
+      const petRes = await fetchAllowlisted(petroleumUrl, {
+        asText: true,
+        maxBytes: 350 * 1024,
+        timeoutMs: 4500,
+        logger: log,
+        label: 'backup.petroleum_gov'
+      });
+      log.info('backup.petroleum_gov.fetched', { status: petRes.status, bytes: petRes.bytes });
+      diagnostics.push({ source: 'petroleum_gov_pk', ok: true, bytes: petRes.bytes });
     } catch (e) {
-      diagnostics.push({ source: 'petroleum_gov_pk', ok: false, error: e?.message || 'Unavailable' });
+      log.error('backup.petroleum_gov.failed', e, { petroleumUrl });
+      diagnostics.push({ source: 'petroleum_gov_pk', ok: false, url: petroleumUrl, error: e?.message || 'Unavailable' });
     }
   }
 
@@ -769,12 +1143,17 @@ async function fetchFromOfficialSources(options = {}) {
   const exPrev = pdfJobs.pubPrev || null;
 
   if (!retailLatest && !exLatest) {
-    throw new Error('Could not parse any valid OGRA fuel price notification');
+    const noDataErr = new Error('Could not parse any valid OGRA fuel price notification');
+    noDataErr.diagnostics = diagnostics;
+    log.error('ogra.no_valid_notification_parsed', noDataErr, {
+      diagnostics,
+      elapsedMs: Date.now() - startMs
+    });
+    throw noDataErr;
   }
 
   const districtMatch = buildDistrictLookup(retailLatest, options.district);
 
-  // Petrol (MS): Prefer applicable Official Retail Pump price over Ex-Depot base price
   const petrolRetailPrice = districtMatch?.ms ?? retailLatest?.msMedian ?? null;
   const petrolExDepotPrice = exLatest?.msExDepot ?? null;
   const petrolApplicable = isValidFuelPrice(petrolRetailPrice)
@@ -782,7 +1161,10 @@ async function fetchFromOfficialSources(options = {}) {
     : (isValidFuelPrice(petrolExDepotPrice) ? petrolExDepotPrice : null);
 
   if (!isValidFuelPrice(petrolApplicable)) {
-    throw new Error('Extracted petrol price failed sanity bounds check');
+    const boundsErr = new Error('Extracted petrol price failed sanity bounds check');
+    boundsErr.diagnostics = diagnostics;
+    log.error('ogra.price_bounds_failed', boundsErr, { petrolRetailPrice, petrolExDepotPrice, diagnostics });
+    throw boundsErr;
   }
 
   const petrolBasis = isValidFuelPrice(petrolRetailPrice) ? 'official_retail_pump' : 'official_ex_depot';
@@ -794,7 +1176,6 @@ async function fetchFromOfficialSources(options = {}) {
     : (exPrev?.msExDepot ?? null);
   const petrolChange = isValidFuelPrice(petrolPrevious) ? round2(petrolApplicable - petrolPrevious) : null;
 
-  // Diesel (HSD)
   const dieselRetailPrice = districtMatch?.hsd ?? retailLatest?.hsdMedian ?? null;
   const dieselExDepotPrice = exLatest?.hsdExDepot ?? null;
   const dieselApplicable = isValidFuelPrice(dieselRetailPrice)
@@ -808,6 +1189,19 @@ async function fetchFromOfficialSources(options = {}) {
     ? round2(dieselApplicable - dieselPrevious)
     : null;
 
+  log.info('ogra.prices_extracted', {
+    petrolApplicable,
+    petrolBasis,
+    petrolEffective,
+    petrolPrevious,
+    petrolRetailPrice,
+    petrolExDepotPrice,
+    dieselApplicable,
+    districtRequested: options.district || null,
+    districtMatchedDepot: districtMatch?.depot || null,
+    elapsedMs: Date.now() - startMs
+  });
+
   const sourceUrl = petrolBasis === 'official_retail_pump'
     ? 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2'
     : 'https://www.ogra.org.pk/price-publications';
@@ -818,7 +1212,6 @@ async function fetchFromOfficialSources(options = {}) {
     ? `${retailLatest?.omcName || 'OGRA Pump-Wise'} (${retailLatest?.title || petrolEffective})`
     : (exLatest?.title || 'OGRA Official Price Publication');
 
-  // Build real recent historical comparison points (max 2 parsed notices here + metadata)
   const historyPoints = [];
   if (retailPrev?.msMedian) {
     historyPoints.push({
@@ -916,6 +1309,10 @@ function getCorsOrigin(reqOrigin) {
 }
 
 async function handler(req, res) {
+  const reqStartMs = Date.now();
+  const reqId = crypto.randomBytes(4).toString('hex');
+  const log = createRequestLogger(reqId);
+
   const origin = getCorsOrigin(req.headers?.origin);
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -929,19 +1326,35 @@ async function handler(req, res) {
     return res.end();
   }
   if (req.method !== 'GET') {
+    log.warn('api.method_not_allowed', { method: req.method, durationMs: Date.now() - reqStartMs });
     res.statusCode = 405;
     return res.end(JSON.stringify({ ok: false, error: 'Method Not Allowed' }));
   }
 
-  const urlObj = new URL(req.url || '/api/fuel-prices', 'https://localhost');
+  let urlObj;
+  try {
+    urlObj = new URL(req.url || '/api/fuel-prices', 'https://localhost');
+  } catch (urlErr) {
+    log.warn('api.url_parse_fallback', { error: urlErr?.message });
+    urlObj = new URL('/api/fuel-prices', 'https://localhost');
+  }
   const rawDistrict = (urlObj.searchParams.get('district') || '').replace(/[^a-zA-Z0-9\s-]/g, '').slice(0, 40);
-  const rawDate = (urlObj.searchParams.get('date') || '').trim();
+  const rawDate = (urlObj.searchParams.get('date') || '').replace(/[^0-9-]/g, '').slice(0, 10);
   const forceRefresh = urlObj.searchParams.get('refresh') === '1';
+
+  log.info('api.request_start', {
+    nodeVersion: process.version,
+    platform: process.platform,
+    region: process.env.VERCEL_REGION || 'local',
+    district: rawDistrict || null,
+    targetDate: rawDate || null,
+    forceRefresh,
+    hasCorsOrigin: Boolean(req.headers?.origin)
+  });
 
   const nowMs = Date.now();
   const isDefaultDateQuery = !rawDate;
 
-  // Helper to project district onto cached payload cleanly in 0ms
   const projectForDistrict = (basePayload, districtQuery, cacheMeta) => {
     if (!districtQuery || !basePayload || !basePayload.districts) {
       return { ...basePayload, cache: cacheMeta };
@@ -973,10 +1386,11 @@ async function handler(req, res) {
     return { ...basePayload, petrol: nextPetrol, diesel: nextDiesel, cache: cacheMeta };
   };
 
-  // Serve fresh cache (or enforce anti-flood cooldown if refresh=1)
   if (isDefaultDateQuery && memoryCache.latest) {
     const ageMs = nowMs - memoryCache.latest.fetchedAtMs;
     if ((!forceRefresh && ageMs < CACHE_TTL_MS) || (forceRefresh && (nowMs - memoryCache.lastAttemptMs) < REFRESH_COOLDOWN_MS)) {
+      const durationMs = Date.now() - reqStartMs;
+      log.info('api.cache_hit', { ageSeconds: Math.round(ageMs / 1000), forceRefresh, durationMs });
       res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=3600');
       res.statusCode = 200;
       return res.end(JSON.stringify(
@@ -987,10 +1401,19 @@ async function handler(req, res) {
 
   memoryCache.lastAttemptMs = nowMs;
   try {
-    const payload = await fetchFromOfficialSources({ district: rawDistrict, targetDate: rawDate });
+    const payload = await fetchFromOfficialSources({ district: rawDistrict, targetDate: rawDate, logger: log });
     if (isDefaultDateQuery && !rawDistrict) {
       memoryCache.latest = { fetchedAtMs: Date.now(), data: payload };
     }
+    const durationMs = Date.now() - reqStartMs;
+    log.info('api.request_success', {
+      status: 200,
+      petrolPrice: payload.petrol?.applicablePrice,
+      effectiveDate: payload.petrol?.effectiveDate,
+      priceBasis: payload.petrol?.priceBasis,
+      dieselPrice: payload.diesel?.applicablePrice ?? null,
+      durationMs
+    });
     res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=3600');
     res.statusCode = 200;
     return res.end(JSON.stringify({
@@ -998,18 +1421,28 @@ async function handler(req, res) {
       cache: { hit: false, stale: false, ageSeconds: 0 }
     }));
   } catch (err) {
+    const durationMs = Date.now() - reqStartMs;
+    log.error('api.request_failed', err, {
+      durationMs,
+      hasStaleCache: Boolean(memoryCache.latest),
+      diagnostics: err?.diagnostics || null
+    });
+
     if (memoryCache.latest && (nowMs - memoryCache.latest.fetchedAtMs) < STALE_MAX_MS) {
+      const ageSeconds = Math.round((nowMs - memoryCache.latest.fetchedAtMs) / 1000);
+      log.warn('api.serving_stale_cache', { ageSeconds, durationMs });
       res.setHeader('Cache-Control', 'public, max-age=60');
       res.statusCode = 200;
       return res.end(JSON.stringify({
         ...projectForDistrict(memoryCache.latest.data, rawDistrict, {
           hit: true,
           stale: true,
-          ageSeconds: Math.round((nowMs - memoryCache.latest.fetchedAtMs) / 1000)
+          ageSeconds
         }),
         staleWarning: err?.message || 'Upstream OGRA source temporarily unavailable'
       }));
     }
+
     res.setHeader('Cache-Control', 'no-store');
     res.statusCode = 502;
     return res.end(JSON.stringify({

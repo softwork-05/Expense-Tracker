@@ -1,7 +1,8 @@
 {
+  "regions": ["bom1"],
   "functions": {
     "api/fuel-prices.js": {
-      "maxDuration": 10
+      "maxDuration": 30
     }
   },
   "headers": [
