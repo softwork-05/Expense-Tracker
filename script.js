@@ -938,7 +938,7 @@ function switchAuthTab(mode) {
     if (googleBtnLabel) googleBtnLabel.innerText = dict.googleBtn;
     if (quickPinContainer) quickPinContainer.style.display = isIPhoneSafari() ? 'flex' : 'none';
     authSwitchPrompt.innerHTML = dict.authPromptLogin;
-    initBiometricAuth();
+    initBiometricAuth({ autoPrompt: false, reason: 'tab_switch' });
     initQuickPinUI();
   } else {
     tabSignup.classList.add('active');
@@ -1697,7 +1697,9 @@ setTimeout(() => {
     initLoader.classList.add('is-hidden');
     setTimeout(() => { initLoader.style.display = 'none'; }, 280);
     if (!currentUser) {
+      document.body.classList.remove('app-native-body', 'car-mode-active');
       setAppState(false);
+      initBiometricAuth({ autoPrompt: true, reason: 'failsafe_timeout' });
     }
   }
 }, 2500);
@@ -1736,7 +1738,12 @@ auth.onAuthStateChanged(user => {
 
     setSessionFlag('smartflow_session_active', 'true');
     currentUser = user;
+    const preselectedMode = localStorage.getItem('smartflow_active_mode_' + user.uid) || 'normal';
+    activeTrackingMode = (preselectedMode === 'car') ? 'car' : 'normal';
+    document.body.classList.add('app-native-body');
+    document.body.classList.toggle('car-mode-active', activeTrackingMode === 'car');
     setAppState(true);
+    switchActiveAppMode(activeTrackingMode, false);
 
     const emailDisplay = user.email || 'User';
     const nameTagEl = document.getElementById('userDisplayNameTag');
@@ -1757,10 +1764,14 @@ auth.onAuthStateChanged(user => {
           hasStoredName = true;
         }
         const savedMode = udata.activeMode || udata.accountType || localStorage.getItem('smartflow_active_mode_' + user.uid) || 'normal';
-        switchActiveAppMode(savedMode, false);
+        if (savedMode !== activeTrackingMode) {
+          switchActiveAppMode(savedMode, false);
+        }
       } else {
         const localMode = localStorage.getItem('smartflow_active_mode_' + user.uid) || 'normal';
-        switchActiveAppMode(localMode, false);
+        if (localMode !== activeTrackingMode) {
+          switchActiveAppMode(localMode, false);
+        }
       }
       if (nameTagEl) nameTagEl.innerText = finalName;
       if (emailTagEl) emailTagEl.innerText = user.email || '';
@@ -1781,7 +1792,13 @@ auth.onAuthStateChanged(user => {
       if (!savedPhoto && (!avatarImg || avatarImg.style.display === 'none') && avatarText) {
         avatarText.innerText = (finalName.charAt(0) || 'U').toUpperCase();
       }
-    }).catch(err => console.log("User doc read notice:", err));
+    }).catch(err => {
+      console.log("User doc read notice:", err);
+      const fallbackMode = localStorage.getItem('smartflow_active_mode_' + user.uid) || 'normal';
+      if (fallbackMode !== activeTrackingMode) {
+        switchActiveAppMode(fallbackMode, false);
+      }
+    });
 
     // Save user profile in Firestore (merge without overriding custom displayName)
     db.collection('users').doc(user.uid).set({
@@ -1840,12 +1857,15 @@ auth.onAuthStateChanged(user => {
   } else {
     currentUser = null;
     detachFirestoreListeners();
+    if (typeof detachCarListeners === 'function') detachCarListeners();
+    if (typeof resetCarInMemoryState === 'function') resetCarInMemoryState();
     currentTransactions = [];
     activeRecurringRules = [];
+    document.body.classList.remove('app-native-body', 'car-mode-active');
     setAppState(false);
     if (emailVerifyNotice) emailVerifyNotice.style.display = 'none';
     updateAdminButtonVisibility();
-    initBiometricAuth();
+    initBiometricAuth({ autoPrompt: true, reason: 'auth_locked' });
   }
 });
 
@@ -2239,11 +2259,20 @@ function resendVerificationEmail() {
 function handleLogout() {
   removeSessionFlag('smartflow_session_active');
   detachFirestoreListeners();
+  if (typeof detachCarListeners === 'function') detachCarListeners();
+  if (typeof resetCarInMemoryState === 'function') resetCarInMemoryState();
+  currentTransactions = [];
+  activeRecurringRules = [];
+  if (typeof SmartAutocomplete !== 'undefined') SmartAutocomplete.titleHistory = {};
+  document.body.classList.remove('app-native-body', 'car-mode-active');
   setAppState(false);
+  biometricAutoState.explicitLogout = true;
+  biometricAutoState.promptedThisLock = true;
+  clearTimeout(biometricAutoState.timerId);
   auth.signOut()
     .then(() => {
       showToast("You have been signed out.", "info");
-      initBiometricAuth();
+      initBiometricAuth({ autoPrompt: false, reason: 'explicit_logout' });
     });
 }
 
@@ -2251,7 +2280,65 @@ function handleLogout() {
 // Biometric & Fingerprint Authentication Integration (Android APK Bridge)
 // ==========================================================================
 
-function initBiometricAuth() {
+const biometricAutoState = {
+  promptedThisLock: false,
+  userCanceled: false,
+  explicitLogout: false,
+  inFlight: false,
+  startedAt: 0,
+  timerId: null
+};
+
+function isAndroidAPKBiometricReady() {
+  if (!(window.AndroidBiometric && typeof window.AndroidBiometric.isBiometricAvailable === 'function')) {
+    return false;
+  }
+  try {
+    return Boolean(window.AndroidBiometric.isBiometricAvailable() && window.AndroidBiometric.hasSavedCredentials());
+  } catch (e) {
+    return false;
+  }
+}
+
+function isAuthLockScreenReady() {
+  if (currentUser || (typeof auth !== 'undefined' && auth && auth.currentUser)) {
+    return false;
+  }
+  const authSection = document.getElementById('authSection');
+  if (!authSection || authSection.style.display === 'none' || authSection.classList.contains('is-hidden')) {
+    return false;
+  }
+  const emailVerifyModal = document.getElementById('emailVerifyModal');
+  if (emailVerifyModal && emailVerifyModal.style.display !== 'none' && !emailVerifyModal.classList.contains('is-hidden')) {
+    return false;
+  }
+  return currentAuthMode === 'login';
+}
+
+function scheduleAutoBiometricPrompt(reason = 'lock') {
+  if (!isAndroidAPKBiometricReady() || !isAuthLockScreenReady()) {
+    return false;
+  }
+  if (biometricAutoState.promptedThisLock || biometricAutoState.userCanceled || biometricAutoState.explicitLogout || biometricAutoState.inFlight) {
+    return false;
+  }
+  clearTimeout(biometricAutoState.timerId);
+  biometricAutoState.promptedThisLock = true;
+  biometricAutoState.timerId = setTimeout(() => {
+    biometricAutoState.timerId = null;
+    if (!isAndroidAPKBiometricReady() || !isAuthLockScreenReady()) {
+      biometricAutoState.promptedThisLock = false;
+      return;
+    }
+    if (biometricAutoState.userCanceled || biometricAutoState.explicitLogout || biometricAutoState.inFlight) {
+      return;
+    }
+    triggerBiometricLogin(true);
+  }, 220);
+  return true;
+}
+
+function initBiometricAuth(options = {}) {
   const container = document.getElementById('biometricLoginContainer');
   if (!container) return;
 
@@ -2266,6 +2353,9 @@ function initBiometricAuth() {
         if (savedEmail && emailInput && !emailInput.value) {
           emailInput.value = savedEmail;
         }
+        if (options.autoPrompt !== false) {
+          scheduleAutoBiometricPrompt(options.reason || 'init');
+        }
       } else {
         container.style.display = 'none';
       }
@@ -2278,17 +2368,35 @@ function initBiometricAuth() {
   }
 }
 
-function triggerBiometricLogin() {
+function triggerBiometricLogin(isAuto = false) {
   if (window.AndroidBiometric && typeof window.AndroidBiometric.promptBiometricLogin === 'function') {
-    showToast("Touch the fingerprint sensor to sign in...", "info");
+    if (!isAuto) {
+      biometricAutoState.userCanceled = false;
+      biometricAutoState.explicitLogout = false;
+    }
+    if (biometricAutoState.inFlight && (Date.now() - (biometricAutoState.startedAt || 0)) < 15000) {
+      return;
+    }
+    biometricAutoState.inFlight = true;
+    biometricAutoState.startedAt = Date.now();
+    biometricAutoState.promptedThisLock = true;
+    if (!isAuto) {
+      showToast("Touch the fingerprint sensor to sign in...", "info");
+    }
     window.AndroidBiometric.promptBiometricLogin();
-  } else {
+  } else if (!isAuto) {
     showToast("Fingerprint authentication is available inside the Android APK.", "info");
   }
 }
 
 // Native callback on fingerprint match
 window.onBiometricSuccess = function (email, password) {
+  clearTimeout(biometricAutoState.timerId);
+  biometricAutoState.inFlight = false;
+  biometricAutoState.promptedThisLock = false;
+  biometricAutoState.userCanceled = false;
+  biometricAutoState.explicitLogout = false;
+
   const emailInput = document.getElementById('authEmail');
   const passInput = document.getElementById('authPassword');
   if (emailInput) emailInput.value = email;
@@ -2298,22 +2406,59 @@ window.onBiometricSuccess = function (email, password) {
   handleLogin(true);
 };
 
+// Native callback on user cancellation / negative button
+window.onBiometricCancelled = function () {
+  clearTimeout(biometricAutoState.timerId);
+  biometricAutoState.inFlight = false;
+  biometricAutoState.userCanceled = true;
+  biometricAutoState.promptedThisLock = true;
+  initBiometricAuth({ autoPrompt: false, reason: 'cancelled' });
+};
+
 // Native callback on fingerprint error or failure
-window.onBiometricError = function (errMsg) {
+window.onBiometricError = function (errMsg, isFinal = false) {
+  if (isFinal) {
+    clearTimeout(biometricAutoState.timerId);
+    biometricAutoState.inFlight = false;
+    biometricAutoState.userCanceled = true;
+    biometricAutoState.promptedThisLock = true;
+    initBiometricAuth({ autoPrompt: false, reason: 'fatal_error' });
+  }
   if (errMsg) {
     showToast(errMsg, "error");
+  }
+};
+
+// Native callback when Android Activity returns to foreground from background (onStop -> onResume)
+window.onAndroidAppResumed = function () {
+  if (!window.AndroidBiometric) return;
+  if (currentUser && !getSessionFlag('smartflow_session_active')) {
+    detachFirestoreListeners();
+    if (typeof auth !== 'undefined' && auth) {
+      biometricAutoState.promptedThisLock = false;
+      biometricAutoState.userCanceled = false;
+      biometricAutoState.explicitLogout = false;
+      auth.signOut().catch(() => { });
+    }
+    return;
+  }
+  if (!currentUser && isAndroidAPKBiometricReady()) {
+    biometricAutoState.promptedThisLock = false;
+    biometricAutoState.userCanceled = false;
+    biometricAutoState.explicitLogout = false;
+    initBiometricAuth({ autoPrompt: true, reason: 'app_resume' });
   }
 };
 
 // Check biometric availability on initial script load
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
-    initBiometricAuth();
+    initBiometricAuth({ autoPrompt: false, reason: 'dom_ready' });
     initQuickPinUI();
   });
 } else {
   setTimeout(() => {
-    initBiometricAuth();
+    initBiometricAuth({ autoPrompt: false, reason: 'script_init' });
     initQuickPinUI();
   }, 300);
 }
@@ -5234,7 +5379,10 @@ function exportAdminDataExcel() {
 // SMART AUTOCOMPLETE ENGINE (Offline-ready, Frequency + Recency Scoring)
 // ==========================================================================
 const SmartAutocomplete = {
-  cacheKey: 'smartflow_autocomplete_cache_v2',
+  getCacheKey() {
+    const uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) ? currentUser.uid : 'anon';
+    return `smartflow_autocomplete_cache_v2_${uid}`;
+  },
   titleHistory: {}, // { [lowerTitle]: { title: 'Petrol', count: 4, lastUsed: 1732780000000, type: 'OUT' } }
   activeSelectedIndex: -1,
   currentMatches: [],
@@ -5249,10 +5397,18 @@ const SmartAutocomplete = {
   },
 
   loadCache() {
+    this.titleHistory = {};
     try {
-      const raw = localStorage.getItem(this.cacheKey);
+      const scopedKey = this.getCacheKey();
+      const raw = localStorage.getItem(scopedKey);
       if (raw) {
         this.titleHistory = JSON.parse(raw) || {};
+      } else if (scopedKey !== 'smartflow_autocomplete_cache_v2_anon') {
+        // Non-destructive read fallback from legacy unscoped autocomplete cache
+        const legacyRaw = localStorage.getItem('smartflow_autocomplete_cache_v2');
+        if (legacyRaw) {
+          this.titleHistory = JSON.parse(legacyRaw) || {};
+        }
       }
     } catch (e) {
       this.titleHistory = {};
@@ -5261,7 +5417,7 @@ const SmartAutocomplete = {
 
   saveCache() {
     try {
-      localStorage.setItem(this.cacheKey, JSON.stringify(this.titleHistory));
+      localStorage.setItem(this.getCacheKey(), JSON.stringify(this.titleHistory));
     } catch (e) {
       console.warn("Autocomplete cache write notice:", e);
     }
@@ -5727,6 +5883,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   const savedTab = sessionStorage.getItem('smartflow_active_tab') || 'dashboard';
   switchNavTab(savedTab);
+  // Check official Pakistan petrol price quietly after app startup (respects cache TTL)
+  setTimeout(() => {
+    if (typeof loadOfficialFuelCache === 'function') loadOfficialFuelCache();
+    if (typeof refreshOfficialFuelPrice === 'function') {
+      refreshOfficialFuelPrice({ force: false, silent: true }).catch(() => { });
+    }
+  }, 600);
 });
 
 
@@ -5814,6 +5977,8 @@ function switchActiveAppMode(targetMode, saveToFirestore = true) {
   // Switch App Sections
   if (currentUser) {
     localStorage.setItem('smartflow_active_mode_' + currentUser.uid, targetMode);
+    document.body.classList.add('app-native-body');
+    document.body.classList.toggle('car-mode-active', targetMode === 'car');
 
     if (targetMode === 'car') {
       if (appSection) {
@@ -5919,9 +6084,14 @@ function switchCarNavTab(tabName) {
   };
   if (subEl) subEl.innerText = subs[tabName] || 'Fleet Management';
 
-  // Trigger re-render of analytics if switching to analytics tab
-  if (tabName === 'carAnalytics') {
+  // Trigger context-specific UI refresh when switching tabs
+  if (tabName === 'carFuel') {
+    if (typeof prepareCarFuelFormForOpen === 'function') prepareCarFuelFormForOpen();
+    if (typeof refreshOfficialFuelPrice === 'function') refreshOfficialFuelPrice({ force: false, silent: true }).catch(() => { });
+  } else if (tabName === 'carAnalytics') {
     renderCarAnalytics();
+  } else if (tabName === 'carSettings') {
+    if (typeof renderCarSyncSettingsCard === 'function') renderCarSyncSettingsCard();
   }
 }
 
@@ -5935,34 +6105,531 @@ function closeCarQuickAddModal() {
 }
 
 // --------------------------------------------------------------------------
-// 5. Hybrid LocalStorage + Firestore Data Layer
+// 5. Hybrid LocalStorage + Firestore Data Layer & Deterministic Sync Engine
 // --------------------------------------------------------------------------
+let carOdometerRecords = [];
+let carSyncDeleteQueue = [];
+let carSyncInProgress = false;
+let carLastSyncError = '';
+
 function getLocalCarStorageKey(type) {
   return `smartflow_${type}_${currentUser ? currentUser.uid : 'anon'}`;
 }
 
-function loadLocalCarData() {
+function getCarSyncDeleteKey() {
+  return `smartflow_car_deletes_${currentUser ? currentUser.uid : 'anon'}`;
+}
+
+function generateStableCarId(prefix = 'rec') {
   try {
-    const vehJson = localStorage.getItem(getLocalCarStorageKey('vehicles'));
-    if (vehJson) userVehicles = JSON.parse(vehJson) || [];
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    }
+  } catch (e) { }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
-    const fuelJson = localStorage.getItem(getLocalCarStorageKey('fuel'));
-    if (fuelJson) carFuelRecords = JSON.parse(fuelJson) || [];
+function getCarSyncSpecs() {
+  return [
+    {
+      type: 'vehicles',
+      col: 'vehicles',
+      getArr: () => userVehicles,
+      setArr: (v) => { userVehicles = v; },
+      sortArr: (arr) => arr.sort((a, b) => (b.updatedAtMs || Date.parse(b.createdAt || '') || 0) - (a.updatedAtMs || Date.parse(a.createdAt || '') || 0)),
+      render: () => { updateVehicleUI(); populateVehicleSelectDropdowns(); calculateCarMetrics(); }
+    },
+    {
+      type: 'fuel',
+      col: 'car_fuel',
+      getArr: () => carFuelRecords,
+      setArr: (v) => { carFuelRecords = v; },
+      sortArr: (arr) => arr.sort((a, b) => Date.parse(b.date || b.createdAt || '') - Date.parse(a.date || a.createdAt || '')),
+      render: () => { renderCarFuelHistory(); calculateCarMetrics(); }
+    },
+    {
+      type: 'earnings',
+      col: 'car_earnings',
+      getArr: () => carEarningsRecords,
+      setArr: (v) => { carEarningsRecords = v; },
+      sortArr: (arr) => arr.sort((a, b) => Date.parse(b.date || b.createdAt || '') - Date.parse(a.date || a.createdAt || '')),
+      render: () => { renderCarEarningsHistory(); calculateCarMetrics(); }
+    },
+    {
+      type: 'expenses',
+      col: 'car_expenses',
+      getArr: () => carExpensesRecords,
+      setArr: (v) => { carExpensesRecords = v; },
+      sortArr: (arr) => arr.sort((a, b) => Date.parse(b.date || b.createdAt || '') - Date.parse(a.date || a.createdAt || '')),
+      render: () => { renderCarExpensesHistory(); calculateCarMetrics(); }
+    },
+    {
+      type: 'maintenance',
+      col: 'car_maintenance',
+      getArr: () => carMaintenanceRecords,
+      setArr: (v) => { carMaintenanceRecords = v; },
+      sortArr: (arr) => arr.sort((a, b) => String(b.serviceDate || '').localeCompare(String(a.serviceDate || ''))),
+      render: () => { renderCarMaintenanceHistory(); updateMaintenanceAlerts(); calculateCarMetrics(); }
+    },
+    {
+      type: 'odometer',
+      col: 'car_odometer',
+      getArr: () => carOdometerRecords,
+      setArr: (v) => { carOdometerRecords = v; },
+      sortArr: (arr) => arr.sort((a, b) => (b.updatedAtMs || Date.parse(b.createdAt || '') || 0) - (a.updatedAtMs || Date.parse(a.createdAt || '') || 0)),
+      render: () => { updateVehicleUI(); calculateCarMetrics(); }
+    }
+  ];
+}
 
-    const earnJson = localStorage.getItem(getLocalCarStorageKey('earnings'));
-    if (earnJson) carEarningsRecords = JSON.parse(earnJson) || [];
+function loadCarDeleteQueue() {
+  carSyncDeleteQueue = [];
+  if (!currentUser) return;
+  try {
+    const raw = localStorage.getItem(getCarSyncDeleteKey());
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) carSyncDeleteQueue = parsed;
+    }
+  } catch (e) { carSyncDeleteQueue = []; }
+}
 
-    const expJson = localStorage.getItem(getLocalCarStorageKey('expenses'));
-    if (expJson) carExpensesRecords = JSON.parse(expJson) || [];
+function saveCarDeleteQueue() {
+  if (!currentUser) return;
+  try {
+    localStorage.setItem(getCarSyncDeleteKey(), JSON.stringify(carSyncDeleteQueue));
+  } catch (e) { console.warn('saveCarDeleteQueue error:', e); }
+}
 
-    const maintJson = localStorage.getItem(getLocalCarStorageKey('maintenance'));
-    if (maintJson) carMaintenanceRecords = JSON.parse(maintJson) || [];
+function enqueueCarDeleteTombstone(col, id) {
+  const key = `${col}:${id}`;
+  if (!carSyncDeleteQueue.some(item => item.key === key)) {
+    carSyncDeleteQueue.push({ key, col, id, deletedAtMs: Date.now() });
+    saveCarDeleteQueue();
+  }
+}
 
-    // Auto-seed default vehicle if completely empty so user has an immediate, gorgeous interface
+function dequeueCarDeleteTombstone(col, id) {
+  const key = `${col}:${id}`;
+  const before = carSyncDeleteQueue.length;
+  carSyncDeleteQueue = carSyncDeleteQueue.filter(item => item.key !== key);
+  if (carSyncDeleteQueue.length !== before) saveCarDeleteQueue();
+}
+
+function stripLocalSyncFields(rec) {
+  const clean = { ...rec };
+  delete clean._syncStatus;
+  delete clean._syncError;
+  delete clean._lastSyncedAt;
+  if (!clean.updatedAtMs) clean.updatedAtMs = Date.now();
+  return clean;
+}
+
+function renderRecordSyncChip(syncStatus, syncErr = '') {
+  if (!syncStatus || syncStatus === 'synced') {
+    return '<span class="row-sync-chip synced" title="Synced to cloud"><i class="fa-solid fa-cloud-check"></i> Synced</span>';
+  }
+  if (!navigator.onLine) {
+    return '<span class="row-sync-chip pending" title="Saved locally — waiting for internet"><i class="fa-solid fa-wifi"></i> Offline</span>';
+  }
+  if (syncStatus === 'failed') {
+    return `<span class="row-sync-chip failed" title="${escapeHtml(syncErr || 'Cloud sync failed')}"><i class="fa-solid fa-triangle-exclamation"></i> Failed</span>`;
+  }
+  return '<span class="row-sync-chip pending" title="Queued for cloud sync"><i class="fa-solid fa-clock"></i> Pending</span>';
+}
+
+function getCarSyncSummaryCounts() {
+  const specs = getCarSyncSpecs();
+  let pending = 0;
+  let failed = 0;
+  let synced = 0;
+  for (const s of specs) {
+    for (const item of s.getArr()) {
+      if (item._syncStatus === 'failed') failed++;
+      else if (item._syncStatus === 'pending' || !item._syncStatus) pending++;
+      else synced++;
+    }
+  }
+  const deletes = carSyncDeleteQueue.length;
+  return { pending, failed, deletes, totalPending: pending + failed + deletes, synced };
+}
+
+function renderCarSyncStatusUI() {
+  const badge = document.getElementById('carSyncStatusBadge');
+  const txt = document.getElementById('carSyncStatusText');
+  if (!badge || !txt) return;
+
+  const { pending, failed, deletes, totalPending } = getCarSyncSummaryCounts();
+  badge.classList.remove('status-synced', 'status-pending', 'status-offline', 'status-failed');
+
+  if (carSyncInProgress) {
+    badge.classList.add('status-pending');
+    txt.innerText = 'Syncing...';
+    badge.title = 'Synchronizing Car Mode records to Firestore';
+    renderCarSyncSettingsCard();
+    return;
+  }
+  if (!navigator.onLine) {
+    badge.classList.add('status-offline');
+    txt.innerText = totalPending > 0 ? `Offline (${totalPending} queued)` : 'Offline';
+    badge.title = 'Device offline — changes saved safely on device until reconnection';
+    renderCarSyncSettingsCard();
+    return;
+  }
+  if (failed > 0) {
+    badge.classList.add('status-failed');
+    txt.innerText = `Sync Failed (${failed})`;
+    badge.title = carLastSyncError
+      ? `Cloud sync error: ${carLastSyncError} (Tap to retry)`
+      : 'Some records failed cloud sync — tap to retry';
+    renderCarSyncSettingsCard();
+    return;
+  }
+  if (pending + deletes > 0) {
+    badge.classList.add('status-pending');
+    txt.innerText = `Sync Pending (${pending + deletes})`;
+    badge.title = 'Unsynced local records queued — tap to sync now';
+    renderCarSyncSettingsCard();
+    return;
+  }
+  badge.classList.add('status-synced');
+  txt.innerText = 'Synced';
+  badge.title = 'All Car Mode records synchronized with Firestore';
+  renderCarSyncSettingsCard();
+}
+
+function renderCarSyncSettingsCard() {
+  const badge = document.getElementById('settingsSyncStatusBadge');
+  if (!badge) return;
+
+  const { pending, failed, deletes, totalPending, synced } = getCarSyncSummaryCounts();
+  const totalLocal = (userVehicles?.length || 0) + (carFuelRecords?.length || 0) +
+    (carEarningsRecords?.length || 0) + (carExpensesRecords?.length || 0) +
+    (carMaintenanceRecords?.length || 0) + (carOdometerRecords?.length || 0);
+
+  const totalEl = document.getElementById('syncStatTotalLocal');
+  const cloudEl = document.getElementById('syncStatCloudConfirmed');
+  const pendEl = document.getElementById('syncStatPending');
+  const failEl = document.getElementById('syncStatFailed');
+  const catLine = document.getElementById('settingsSyncCategoryLine');
+  const timeLine = document.getElementById('settingsSyncLastTimeLine');
+  const guardLine = document.getElementById('settingsSyncBackupGuardLine');
+  const errLine = document.getElementById('settingsSyncErrorLine');
+  const retryBtn = document.getElementById('btnSettingsRetrySync');
+
+  if (totalEl) totalEl.innerText = String(totalLocal);
+  if (cloudEl) cloudEl.innerText = String(synced);
+  if (pendEl) pendEl.innerText = String(pending + deletes);
+  if (failEl) failEl.innerText = String(failed);
+
+  if (catLine) {
+    const fuelSpend = (carFuelRecords || []).reduce((sum, r) => sum + (Number(r.totalAmount ?? r.totalCost) || 0), 0);
+    catLine.innerText = `Vehicles: ${userVehicles.length} • Fuel: ${carFuelRecords.length} (Rs. ${fuelSpend.toLocaleString(undefined, { maximumFractionDigits: 2 })}) • Earnings: ${carEarningsRecords.length} • Expenses: ${carExpensesRecords.length} • Maint: ${carMaintenanceRecords.length}`;
+  }
+
+  const uid = currentUser?.uid || '';
+  const lastSyncMs = uid ? Number(localStorage.getItem('smartflow_car_last_sync_' + uid) || 0) : 0;
+  if (timeLine) {
+    timeLine.innerText = lastSyncMs > 0
+      ? `Last Cloud Sync: ${new Date(lastSyncMs).toLocaleString()}`
+      : 'Last Cloud Sync: Not synced yet (Saved safely on device)';
+  }
+
+  if (guardLine && uid) {
+    try {
+      const snapRaw = localStorage.getItem('smartflow_pre_migration_backup_' + uid);
+      if (snapRaw) {
+        const snap = JSON.parse(snapRaw);
+        const snapCount = (snap.vehicles?.length || 0) + (snap.fuel?.length || 0) +
+          (snap.earnings?.length || 0) + (snap.expenses?.length || 0) +
+          (snap.maintenance?.length || 0) + (snap.odometer?.length || 0);
+        guardLine.innerText = `Pre-migration snapshot: Active (${snapCount} record(s) protected)`;
+      } else {
+        guardLine.innerText = 'Pre-migration snapshot: Active';
+      }
+    } catch (e) {
+      guardLine.innerText = 'Pre-migration snapshot: Active';
+    }
+  }
+
+  badge.classList.remove('status-synced', 'status-pending', 'status-offline', 'status-failed');
+  if (carSyncInProgress) {
+    badge.classList.add('status-pending');
+    badge.innerText = 'Syncing...';
+  } else if (!navigator.onLine) {
+    badge.classList.add('status-offline');
+    badge.innerText = totalPending > 0 ? `Offline (${totalPending})` : 'Offline';
+  } else if (failed > 0) {
+    badge.classList.add('status-failed');
+    badge.innerText = `Sync Failed (${failed})`;
+  } else if (pending + deletes > 0) {
+    badge.classList.add('status-pending');
+    badge.innerText = `Sync Pending (${pending + deletes})`;
+  } else {
+    badge.classList.add('status-synced');
+    badge.innerText = totalLocal === 0 ? 'Ready' : 'Synced';
+  }
+
+  if (errLine) {
+    if (carLastSyncError && (failed > 0 || pending > 0)) {
+      errLine.style.display = 'block';
+      errLine.innerText = `Last sync notice: ${carLastSyncError}`;
+    } else {
+      errLine.style.display = 'none';
+      errLine.innerText = '';
+    }
+  }
+
+  if (retryBtn) {
+    retryBtn.disabled = false;
+    retryBtn.style.opacity = failed > 0 ? '1' : '0.82';
+  }
+}
+
+async function triggerManualCarSyncNow() {
+  if (!currentUser) return;
+  if (!navigator.onLine) {
+    showToast("You are currently offline. Local records remain protected until internet returns.", "info");
+    renderCarSyncStatusUI();
+    return;
+  }
+  showToast("Starting manual cloud synchronization...", "info");
+  await syncPendingCarRecords({ showToastOnResult: true });
+  renderCarSyncSettingsCard();
+}
+
+async function retryFailedCarSyncNow() {
+  if (!currentUser) return;
+  const specs = getCarSyncSpecs();
+  let resetCount = 0;
+  specs.forEach(spec => {
+    const arr = spec.getArr() || [];
+    let touched = false;
+    arr.forEach(r => {
+      if (r && r._syncStatus === 'failed') {
+        r._syncStatus = 'pending';
+        r._syncError = '';
+        resetCount++;
+        touched = true;
+      }
+    });
+    if (touched) saveLocalCarData(spec.type, arr);
+  });
+  carLastSyncError = '';
+  renderCarSyncStatusUI();
+  if (!navigator.onLine) {
+    showToast(`Marked ${resetCount} failed record(s) for retry when online.`, "info");
+    return;
+  }
+  await syncPendingCarRecords({ showToastOnResult: true });
+  renderCarSyncSettingsCard();
+}
+
+function buildLocalCarBackupSnapshot() {
+  const uid = currentUser?.uid || 'guest';
+  const email = currentUser?.email || '';
+  const totalFuelLiters = (carFuelRecords || []).reduce((s, r) => s + (Number(r.litres ?? r.liters) || 0), 0);
+  const totalFuelSpend = (carFuelRecords || []).reduce((s, r) => s + (Number(r.totalAmount ?? r.totalCost) || 0), 0);
+  return {
+    exportedAt: new Date().toISOString(),
+    appVersion: 'SmartFlow Auto Suite',
+    uid,
+    email,
+    activeVehicleId: activeVehicleId || '',
+    summary: {
+      vehiclesCount: (userVehicles || []).length,
+      fuelCount: (carFuelRecords || []).length,
+      totalFuelLiters: Number(totalFuelLiters.toFixed(2)),
+      totalFuelSpendPKR: Number(totalFuelSpend.toFixed(2)),
+      earningsCount: (carEarningsRecords || []).length,
+      expensesCount: (carExpensesRecords || []).length,
+      maintenanceCount: (carMaintenanceRecords || []).length,
+      odometerCount: (carOdometerRecords || []).length,
+      pendingDeleteCount: (carSyncDeleteQueue || []).length
+    },
+    records: {
+      vehicles: userVehicles || [],
+      fuel: carFuelRecords || [],
+      earnings: carEarningsRecords || [],
+      expenses: carExpensesRecords || [],
+      maintenance: carMaintenanceRecords || [],
+      odometer: carOdometerRecords || [],
+      deleteQueue: carSyncDeleteQueue || []
+    }
+  };
+}
+
+function exportLocalCarBackupJSON() {
+  const snapshot = buildLocalCarBackupSnapshot();
+  const json = JSON.stringify(snapshot, null, 2);
+  const datePart = new Date().toISOString().slice(0, 10);
+  const fileName = `smartflow_backup_${datePart}.json`;
+
+  if (currentUser?.uid) {
+    try {
+      localStorage.setItem('smartflow_last_manual_backup_' + currentUser.uid, json);
+    } catch (e) { }
+  }
+
+  let browserDownloaded = false;
+  try {
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    browserDownloaded = true;
+  } catch (e) { }
+
+  const noteEl = document.getElementById('settingsBackupExportNote');
+  if (noteEl) {
+    noteEl.style.display = 'block';
+    noteEl.innerText = `Local backup saved (${snapshot.summary.vehiclesCount} vehicle(s), ${snapshot.summary.fuelCount} fuel record(s), Rs. ${snapshot.summary.totalFuelSpendPKR.toLocaleString()} total fuel) at ${new Date().toLocaleTimeString()}.`;
+  }
+
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
+    navigator.clipboard.writeText(json).catch(() => { });
+  }
+
+  showToast(browserDownloaded ? `Backup ready: ${fileName}` : "Local JSON backup snapshot saved!", "success");
+  return { fileName, snapshot, json };
+}
+
+async function handleCarSyncBadgeClick() {
+  const { totalPending, failed } = getCarSyncSummaryCounts();
+  if (!navigator.onLine) {
+    showToast(`Offline mode: ${totalPending} local record(s) queued safely and will sync when back online.`, "info");
+    return;
+  }
+  if (failed > 0 && carLastSyncError) {
+    showToast(`Retrying cloud sync (last error: ${carLastSyncError})...`, "warning");
+  } else {
+    showToast("Checking & syncing Car Mode cloud records...", "info");
+  }
+  await syncPendingCarRecords({ showToastOnResult: true });
+}
+
+function resetCarInMemoryState() {
+  userVehicles = [];
+  carFuelRecords = [];
+  carEarningsRecords = [];
+  carExpensesRecords = [];
+  carMaintenanceRecords = [];
+  carOdometerRecords = [];
+  carSyncDeleteQueue = [];
+  carLastSyncError = '';
+  activeVehicle = null;
+  activeVehicleId = '';
+
+  if (typeof resetOfficialFuelState === 'function') resetOfficialFuelState();
+
+  const clearIds = [
+    'fuelHistoryBody', 'earningsHistoryBody', 'carExpensesHistoryBody',
+    'maintHistoryBody', 'carRecentActivityList', 'vehicleDropdownList', 'settingsVehiclesList',
+    'fuelPriceTrendList', 'fuelPriceTrendChart'
+  ];
+  clearIds.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = '';
+  });
+  const odoEl = document.getElementById('carLatestOdometer');
+  if (odoEl) odoEl.innerText = '-- km';
+  const nameEl = document.getElementById('heroCarName');
+  if (nameEl) nameEl.innerText = 'Select Car';
+  renderCarSyncStatusUI();
+}
+
+function ensurePreMigrationBackup(uid) {
+  if (!uid) return;
+  try {
+    const backupKey = 'smartflow_pre_migration_backup_' + uid;
+    const rawVehicles = localStorage.getItem('smartflow_vehicles_' + uid);
+    const rawFuel = localStorage.getItem('smartflow_fuel_' + uid);
+    const rawEarnings = localStorage.getItem('smartflow_earnings_' + uid);
+    const rawExpenses = localStorage.getItem('smartflow_expenses_' + uid);
+    const rawMaint = localStorage.getItem('smartflow_maintenance_' + uid);
+    const rawOdo = localStorage.getItem('smartflow_odometer_' + uid);
+
+    const safeParse = (s) => {
+      if (!s) return [];
+      try { const v = JSON.parse(s); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+    };
+
+    const currentSnapshot = {
+      createdAt: new Date().toISOString(),
+      uid,
+      vehicles: safeParse(rawVehicles),
+      fuel: safeParse(rawFuel),
+      earnings: safeParse(rawEarnings),
+      expenses: safeParse(rawExpenses),
+      maintenance: safeParse(rawMaint),
+      odometer: safeParse(rawOdo),
+      activeCar: localStorage.getItem('smartflow_active_car_' + uid) || '',
+      activeMode: localStorage.getItem('smartflow_active_mode_' + uid) || ''
+    };
+
+    const totalCurrent = currentSnapshot.vehicles.length + currentSnapshot.fuel.length +
+      currentSnapshot.earnings.length + currentSnapshot.expenses.length +
+      currentSnapshot.maintenance.length + currentSnapshot.odometer.length;
+
+    const existingRaw = localStorage.getItem(backupKey);
+    if (!existingRaw && totalCurrent > 0) {
+      localStorage.setItem(backupKey, JSON.stringify(currentSnapshot));
+    }
+  } catch (e) {
+    console.warn("Pre-migration backup notice:", e);
+  }
+}
+
+function loadLocalCarData() {
+  // Always wipe in-memory arrays first to guarantee strict multi-account isolation
+  userVehicles = [];
+  carFuelRecords = [];
+  carEarningsRecords = [];
+  carExpensesRecords = [];
+  carMaintenanceRecords = [];
+  carOdometerRecords = [];
+  activeVehicle = null;
+  activeVehicleId = '';
+
+  if (!currentUser) return;
+  const uid = currentUser.uid;
+  ensurePreMigrationBackup(uid);
+  loadCarDeleteQueue();
+
+  try {
+    const parseScoped = (type) => {
+      const raw = localStorage.getItem(getLocalCarStorageKey(type));
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return arr
+        .filter(item => item && (!item.userId || item.userId === uid))
+        .map(item => ({
+          ...item,
+          userId: uid,
+          updatedAtMs: item.updatedAtMs || Date.parse(item.updatedAt || item.createdAt || '') || Date.now(),
+          // Preserve pre-existing local records as pending migration candidates until Firestore confirms
+          _syncStatus: item._syncStatus || 'pending'
+        }));
+    };
+
+    userVehicles = parseScoped('vehicles');
+    carFuelRecords = parseScoped('fuel');
+    carEarningsRecords = parseScoped('earnings');
+    carExpensesRecords = parseScoped('expenses');
+    carMaintenanceRecords = parseScoped('maintenance');
+    carOdometerRecords = parseScoped('odometer');
+
+    // Auto-seed default vehicle if completely empty for this account
     if (userVehicles.length === 0) {
       const defaultCar = {
-        id: 'car_' + Date.now(),
-        userId: currentUser ? currentUser.uid : 'anon',
+        id: generateStableCarId('car'),
+        userId: uid,
         name: 'My Car',
         make: 'Toyota',
         model: 'Corolla Altis',
@@ -5972,6 +6639,8 @@ function loadLocalCarData() {
         tankCapacity: 42,
         initialOdometer: 45000,
         isDefault: true,
+        _syncStatus: 'pending',
+        updatedAtMs: Date.now(),
         createdAt: new Date().toISOString()
       };
       userVehicles = [defaultCar];
@@ -5979,26 +6648,247 @@ function loadLocalCarData() {
     }
 
     // Set active vehicle
-    if (!activeVehicleId || !userVehicles.find(v => v.id === activeVehicleId)) {
-      const savedId = currentUser ? localStorage.getItem('smartflow_active_car_' + currentUser.uid) : null;
-      activeVehicle = userVehicles.find(v => v.id === savedId) || userVehicles[0];
-      activeVehicleId = activeVehicle.id;
-    } else {
-      activeVehicle = userVehicles.find(v => v.id === activeVehicleId);
-    }
-
+    const savedId = localStorage.getItem('smartflow_active_car_' + uid);
+    activeVehicle = userVehicles.find(v => v.id === savedId) || userVehicles[0];
+    activeVehicleId = activeVehicle ? activeVehicle.id : '';
+    renderCarSyncStatusUI();
   } catch (err) {
     console.warn("loadLocalCarData error:", err);
   }
 }
 
 function saveLocalCarData(type, data) {
+  if (!currentUser) return;
   try {
-    localStorage.setItem(getLocalCarStorageKey(type), JSON.stringify(data));
+    localStorage.setItem(getLocalCarStorageKey(type), JSON.stringify(data || []));
   } catch (err) {
     console.warn("saveLocalCarData error:", err);
   }
+  renderCarSyncStatusUI();
 }
+
+function mergeCloudCollectionWithLocal(localArr, cloudArr, colName, options = {}) {
+  const uid = currentUser ? currentUser.uid : '';
+  const deletedSet = new Set(carSyncDeleteQueue.filter(d => d.col === colName).map(d => d.id));
+  const fromCache = Boolean(options.fromCache);
+  const hasPendingWrites = Boolean(options.hasPendingWrites);
+  const allowServerConfirm = options.allowServerConfirm !== undefined
+    ? Boolean(options.allowServerConfirm)
+    : (!fromCache && !hasPendingWrites);
+  const allowRemoteDeletes = Boolean(options.allowRemoteDeletes && allowServerConfirm);
+  const cloudMap = new Map();
+
+  cloudArr.forEach(docItem => {
+    if (!docItem || !docItem.id || deletedSet.has(docItem.id)) return;
+    if (docItem.userId && uid && docItem.userId !== uid) return;
+    const docPending = Boolean(docItem._hasPendingWrites || !allowServerConfirm);
+    const cleaned = { ...docItem };
+    delete cleaned._hasPendingWrites;
+    cloudMap.set(docItem.id, {
+      ...cleaned,
+      userId: cleaned.userId || uid,
+      updatedAtMs: cleaned.updatedAtMs || Date.parse(cleaned.updatedAt || cleaned.createdAt || '') || Date.now(),
+      _syncStatus: docPending ? (cleaned._syncStatus === 'failed' ? 'failed' : 'pending') : 'synced',
+      _syncError: docPending ? (cleaned._syncError || '') : ''
+    });
+  });
+
+  const merged = [];
+  const seenIds = new Set();
+
+  // First check local items: never drop pending/failed unsynced items, never mark optimistic writes synced
+  for (const localItem of (localArr || [])) {
+    if (!localItem || !localItem.id || deletedSet.has(localItem.id)) continue;
+    const cloudMatch = cloudMap.get(localItem.id);
+    const isUnsynced = localItem._syncStatus === 'pending' || localItem._syncStatus === 'failed' || !localItem._syncStatus;
+
+    if (cloudMatch) {
+      if (cloudMatch._syncStatus !== 'synced') {
+        // Unconfirmed cache/optimistic write snapshot: preserve local item and sync state untouched
+        merged.push(localItem);
+      } else {
+        const localTs = Number(localItem.updatedAtMs || 0);
+        const cloudTs = Number(cloudMatch.updatedAtMs || 0);
+        if (isUnsynced && localTs > cloudTs) {
+          merged.push(localItem);
+        } else {
+          merged.push(cloudMatch);
+        }
+      }
+      seenIds.add(localItem.id);
+    } else if (isUnsynced || !allowRemoteDeletes) {
+      // Unsynced local record or cache-only snapshot must NEVER be deleted
+      merged.push(localItem);
+      seenIds.add(localItem.id);
+    }
+    // Previously synced items missing from an authoritative server snapshot were remotely deleted -> omitted
+  }
+
+  // Add genuine remote items created on another device (ignore unconfirmed cache echoes if unknown)
+  cloudMap.forEach((cItem, id) => {
+    if (!seenIds.has(id)) merged.push(cItem);
+  });
+
+  return merged;
+}
+
+function withCloudTimeout(promise, ms = 5500) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Cloud sync timed out (network slow/offline)')), ms))
+  ]);
+}
+
+async function syncSingleRecordToCloud(specType, colName, record) {
+  if (!currentUser || !record || !record.id) return { ok: false, reason: 'No authenticated user' };
+
+  if (!navigator.onLine) {
+    record._syncStatus = 'pending';
+    record._syncError = 'Offline';
+    const spec = getCarSyncSpecs().find(s => s.type === specType);
+    if (spec) saveLocalCarData(spec.type, spec.getArr());
+    return { ok: false, offline: true, reason: 'Offline' };
+  }
+
+  try {
+    const uid = currentUser.uid;
+    const payload = {
+      ...stripLocalSyncFields(record),
+      userId: uid,
+      updatedAtMs: record.updatedAtMs || Date.now(),
+      updatedAtServer: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    await withCloudTimeout(
+      db.collection('users').doc(uid).collection(colName).doc(record.id).set(payload, { merge: true })
+    );
+    record._syncStatus = 'synced';
+    record._syncError = '';
+    record._lastSyncedAt = Date.now();
+    carLastSyncError = '';
+    const spec = getCarSyncSpecs().find(s => s.type === specType);
+    if (spec) {
+      saveLocalCarData(spec.type, spec.getArr());
+      spec.render();
+    }
+    return { ok: true };
+  } catch (err) {
+    record._syncStatus = navigator.onLine ? 'failed' : 'pending';
+    record._syncError = err?.message || err?.code || 'Sync error';
+    carLastSyncError = record._syncError;
+    const spec = getCarSyncSpecs().find(s => s.type === specType);
+    if (spec) {
+      saveLocalCarData(spec.type, spec.getArr());
+      spec.render();
+    }
+    return { ok: false, offline: !navigator.onLine, reason: record._syncError };
+  }
+}
+
+async function syncPendingCarRecords(opts = {}) {
+  const { silent = false, showToastOnResult = false } = opts;
+  if (!currentUser || carSyncInProgress) return { skipped: true };
+
+  if (!navigator.onLine) {
+    renderCarSyncStatusUI();
+    return { ok: false, offline: true };
+  }
+
+  carSyncInProgress = true;
+  renderCarSyncStatusUI();
+  const uid = currentUser.uid;
+  let uploaded = 0;
+  let deleted = 0;
+  let failures = 0;
+  let lastErr = '';
+
+  try {
+    // 1. Flush pending delete tombstones first
+    const queueSnapshot = [...carSyncDeleteQueue];
+    for (const tomb of queueSnapshot) {
+      try {
+        await withCloudTimeout(
+          db.collection('users').doc(uid).collection(tomb.col).doc(tomb.id).delete()
+        );
+        dequeueCarDeleteTombstone(tomb.col, tomb.id);
+        deleted++;
+      } catch (err) {
+        failures++;
+        lastErr = err?.message || err?.code || 'Delete failed';
+      }
+    }
+
+    // 2. Push unsynced / failed / legacy records (vehicles first)
+    const specs = getCarSyncSpecs();
+    for (const spec of specs) {
+      const arr = spec.getArr();
+      let changed = false;
+      for (const rec of arr) {
+        if (!rec || !rec.id) continue;
+        if (rec._syncStatus === 'pending' || rec._syncStatus === 'failed' || !rec._syncStatus) {
+          try {
+            const payload = {
+              ...stripLocalSyncFields(rec),
+              userId: uid,
+              updatedAtMs: rec.updatedAtMs || Date.now(),
+              updatedAtServer: firebase.firestore.FieldValue.serverTimestamp()
+            };
+            await withCloudTimeout(
+              db.collection('users').doc(uid).collection(spec.col).doc(rec.id).set(payload, { merge: true })
+            );
+            rec._syncStatus = 'synced';
+            rec._syncError = '';
+            rec._lastSyncedAt = Date.now();
+            uploaded++;
+            changed = true;
+          } catch (err) {
+            rec._syncStatus = navigator.onLine ? 'failed' : 'pending';
+            rec._syncError = err?.message || err?.code || 'Write failed';
+            lastErr = rec._syncError;
+            failures++;
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        saveLocalCarData(spec.type, arr);
+        spec.render();
+      }
+    }
+
+    carLastSyncError = failures > 0 ? lastErr : '';
+    if (failures === 0 && (uploaded + deleted > 0 || getCarSyncSummaryCounts().totalPending === 0)) {
+      localStorage.setItem('smartflow_car_last_sync_' + uid, String(Date.now()));
+    }
+  } finally {
+    carSyncInProgress = false;
+    renderCarSyncStatusUI();
+  }
+
+  if (showToastOnResult) {
+    if (failures > 0) {
+      showToast(`Sync partial/failed (${lastErr}). Kept ${failures} pending change(s) safely locally.`, "warning");
+    } else if (uploaded + deleted > 0) {
+      showToast(`Cloud sync complete: ${uploaded} record(s) synced, ${deleted} delete(s) applied.`, "success");
+    } else if (!silent) {
+      showToast("All Car Mode records are already synced with Firestore.", "success");
+    }
+  }
+  return { ok: failures === 0, uploaded, deleted, failures, lastErr };
+}
+
+window.addEventListener('online', () => {
+  if (typeof renderCarSyncStatusUI === 'function') renderCarSyncStatusUI();
+  if (typeof refreshOfficialFuelPrice === 'function') {
+    refreshOfficialFuelPrice({ force: false, silent: true }).catch(() => { });
+  }
+  if (typeof currentUser !== 'undefined' && currentUser && typeof syncPendingCarRecords === 'function') {
+    syncPendingCarRecords({ silent: true, showToastOnResult: true });
+  }
+});
+window.addEventListener('offline', () => {
+  if (typeof renderCarSyncStatusUI === 'function') renderCarSyncStatusUI();
+  if (typeof renderOfficialFuelPriceUI === 'function') renderOfficialFuelPriceUI();
+});
 
 // --------------------------------------------------------------------------
 // 6. Car Module Initialization & Firestore Sync
@@ -6008,6 +6898,7 @@ function initCarTrackingModule() {
 
   // 1. Immediately load local data so UI paints instantly without network stall
   loadLocalCarData();
+  if (typeof loadOfficialFuelCache === 'function') loadOfficialFuelCache();
   updateVehicleUI();
   populateVehicleSelectDropdowns();
   calculateCarMetrics();
@@ -6015,6 +6906,11 @@ function initCarTrackingModule() {
   renderCarEarningsHistory();
   renderCarExpensesHistory();
   renderCarMaintenanceHistory();
+  renderCarSyncStatusUI();
+  if (typeof renderOfficialFuelPriceUI === 'function') renderOfficialFuelPriceUI();
+  if (typeof refreshOfficialFuelPrice === 'function') {
+    refreshOfficialFuelPrice({ force: false, silent: true }).catch(() => { });
+  }
 
   // Detach any previous car listeners
   detachCarListeners();
@@ -6036,108 +6932,69 @@ function initCarTrackingModule() {
   const maintDateInput = document.getElementById('maintDate');
   if (maintDateInput && !maintDateInput.value) maintDateInput.value = todayDate;
 
-  // Listen to Vehicles from Cloud Firestore
-  try {
-    const unsubVehicles = db.collection('users').doc(currentUser.uid).collection('vehicles')
-      .orderBy('createdAt', 'desc')
-      .onSnapshot(snapshot => {
-        const cloudVehicles = [];
-        snapshot.forEach(doc => {
-          cloudVehicles.push({ ...doc.data(), id: doc.id });
-        });
-        if (cloudVehicles.length > 0) {
-          userVehicles = cloudVehicles;
-          saveLocalCarData('vehicles', userVehicles);
-          if (!activeVehicleId || !userVehicles.find(v => v.id === activeVehicleId)) {
-            const savedActiveId = localStorage.getItem('smartflow_active_car_' + currentUser.uid);
-            activeVehicle = userVehicles.find(v => v.id === savedActiveId) || userVehicles[0];
-            activeVehicleId = activeVehicle.id;
+  const uid = currentUser.uid;
+  const specs = getCarSyncSpecs();
+
+  for (const spec of specs) {
+    try {
+      const orderField = spec.col === 'vehicles' ? 'createdAt'
+        : spec.col === 'car_maintenance' ? 'serviceDate'
+          : spec.col === 'car_odometer' ? 'updatedAtMs' : 'date';
+      const unsub = db.collection('users').doc(uid).collection(spec.col)
+        .orderBy(orderField, 'desc')
+        .onSnapshot(snapshot => {
+          const fromCache = Boolean(snapshot?.metadata?.fromCache);
+          const hasPendingWrites = Boolean(snapshot?.metadata?.hasPendingWrites);
+          const cloudItems = [];
+          snapshot.forEach(doc => {
+            cloudItems.push({
+              ...doc.data(),
+              id: doc.id,
+              _hasPendingWrites: Boolean(doc.metadata?.hasPendingWrites)
+            });
+          });
+          const isServerConfirmed = !fromCache && !hasPendingWrites;
+          const merged = mergeCloudCollectionWithLocal(spec.getArr(), cloudItems, spec.col, {
+            fromCache,
+            hasPendingWrites,
+            allowServerConfirm: isServerConfirmed,
+            allowRemoteDeletes: isServerConfirmed
+          });
+          spec.sortArr(merged);
+          spec.setArr(merged);
+
+          if (spec.type === 'vehicles') {
+            if (!activeVehicleId || !userVehicles.find(v => v.id === activeVehicleId)) {
+              const savedActiveId = localStorage.getItem('smartflow_active_car_' + uid);
+              activeVehicle = userVehicles.find(v => v.id === savedActiveId) || userVehicles[0] || null;
+              activeVehicleId = activeVehicle ? activeVehicle.id : '';
+            } else {
+              activeVehicle = userVehicles.find(v => v.id === activeVehicleId) || activeVehicle;
+            }
           }
-          updateVehicleUI();
-          populateVehicleSelectDropdowns();
-          calculateCarMetrics();
-        }
-      }, err => {
-        console.warn("Vehicles cloud sync notice (using local offline cache):", err.message);
-      });
-    carUnsubscribeListeners.push(unsubVehicles);
-  } catch (e) { }
 
-  // Listen to Fuel Refills
-  try {
-    const unsubFuel = db.collection('users').doc(currentUser.uid).collection('car_fuel')
-      .orderBy('date', 'desc')
-      .onSnapshot(snapshot => {
-        const cloudFuel = [];
-        snapshot.forEach(doc => {
-          cloudFuel.push({ ...doc.data(), id: doc.id });
+          saveLocalCarData(spec.type, spec.getArr());
+          spec.render();
+          if (snapshot && !snapshot.metadata?.fromCache) {
+            carLastSyncError = '';
+            if (getCarSyncSummaryCounts().totalPending === 0) {
+              localStorage.setItem('smartflow_car_last_sync_' + uid, String(Date.now()));
+            }
+          }
+          renderCarSyncStatusUI();
+        }, err => {
+          carLastSyncError = err?.message || err?.code || 'Sync error';
+          console.warn(`${spec.col} cloud sync notice (using local offline cache):`, carLastSyncError);
+          renderCarSyncStatusUI();
         });
-        if (cloudFuel.length > 0) {
-          carFuelRecords = cloudFuel;
-          saveLocalCarData('fuel', carFuelRecords);
-          renderCarFuelHistory();
-          calculateCarMetrics();
-        }
-      }, err => console.warn("Fuel cloud sync notice:", err.message));
-    carUnsubscribeListeners.push(unsubFuel);
-  } catch (e) { }
+      carUnsubscribeListeners.push(unsub);
+    } catch (e) { }
+  }
 
-  // Listen to Ride Earnings
-  try {
-    const unsubEarnings = db.collection('users').doc(currentUser.uid).collection('car_earnings')
-      .orderBy('date', 'desc')
-      .onSnapshot(snapshot => {
-        const cloudEarnings = [];
-        snapshot.forEach(doc => {
-          cloudEarnings.push({ ...doc.data(), id: doc.id });
-        });
-        if (cloudEarnings.length > 0) {
-          carEarningsRecords = cloudEarnings;
-          saveLocalCarData('earnings', carEarningsRecords);
-          renderCarEarningsHistory();
-          calculateCarMetrics();
-        }
-      }, err => console.warn("Earnings cloud sync notice:", err.message));
-    carUnsubscribeListeners.push(unsubEarnings);
-  } catch (e) { }
-
-  // Listen to Car Expenses
-  try {
-    const unsubExpenses = db.collection('users').doc(currentUser.uid).collection('car_expenses')
-      .orderBy('date', 'desc')
-      .onSnapshot(snapshot => {
-        const cloudExpenses = [];
-        snapshot.forEach(doc => {
-          cloudExpenses.push({ ...doc.data(), id: doc.id });
-        });
-        if (cloudExpenses.length > 0) {
-          carExpensesRecords = cloudExpenses;
-          saveLocalCarData('expenses', carExpensesRecords);
-          renderCarExpensesHistory();
-          calculateCarMetrics();
-        }
-      }, err => console.warn("Expenses cloud sync notice:", err.message));
-    carUnsubscribeListeners.push(unsubExpenses);
-  } catch (e) { }
-
-  // Listen to Car Maintenance
-  try {
-    const unsubMaintenance = db.collection('users').doc(currentUser.uid).collection('car_maintenance')
-      .orderBy('serviceDate', 'desc')
-      .onSnapshot(snapshot => {
-        const cloudMaint = [];
-        snapshot.forEach(doc => {
-          cloudMaint.push({ ...doc.data(), id: doc.id });
-        });
-        if (cloudMaint.length > 0) {
-          carMaintenanceRecords = cloudMaint;
-          saveLocalCarData('maintenance', carMaintenanceRecords);
-          renderCarMaintenanceHistory();
-          updateMaintenanceAlerts();
-        }
-      }, err => console.warn("Maintenance cloud sync notice:", err.message));
-    carUnsubscribeListeners.push(unsubMaintenance);
-  } catch (e) { }
+  // Trigger non-destructive background migration / recovery of any pending local items
+  if (navigator.onLine) {
+    syncPendingCarRecords({ silent: true, showToastOnResult: false });
+  }
 }
 
 function detachCarListeners() {
@@ -6253,15 +7110,55 @@ function selectActiveVehicle(vehicleId) {
   showToast(`Active car: ${activeVehicle?.name || 'Selected Vehicle'}`, "info");
 }
 
+function positionVehicleDropdownMenu() {
+  const menu = document.getElementById('vehicleDropdownMenu');
+  const trigger = document.getElementById('btnActiveVehicle');
+  if (!menu || !trigger || menu.style.display === 'none') return;
+
+  menu.style.left = '0px';
+  menu.style.right = 'auto';
+  menu.style.maxWidth = 'calc(100vw - 24px)';
+
+  const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+  const trigRect = trigger.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  const margin = 12;
+
+  let shiftX = 0;
+  if (menuRect.right > vw - margin) {
+    shiftX -= (menuRect.right - (vw - margin));
+  }
+  if (menuRect.left + shiftX < margin) {
+    shiftX += (margin - (menuRect.left + shiftX));
+  }
+  if (shiftX !== 0) {
+    menu.style.left = `${Math.round(shiftX)}px`;
+  }
+
+  const listEl = document.getElementById('vehicleDropdownList');
+  if (listEl) {
+    const availH = Math.max(120, Math.floor(vh - trigRect.bottom - 90));
+    listEl.style.maxHeight = `${Math.min(240, availH)}px`;
+  }
+}
+
 function toggleVehicleDropdown() {
   const menu = document.getElementById('vehicleDropdownMenu');
-  if (menu) {
-    menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+  if (!menu) return;
+  const willShow = menu.style.display === 'none' || !menu.style.display;
+  menu.style.display = willShow ? 'block' : 'none';
+  if (willShow) {
+    requestAnimationFrame(positionVehicleDropdownMenu);
   }
 }
 function closeVehicleDropdown() {
   const menu = document.getElementById('vehicleDropdownMenu');
   if (menu) menu.style.display = 'none';
+}
+if (!window.__smartflowDropdownResizeBound) {
+  window.__smartflowDropdownResizeBound = true;
+  window.addEventListener('resize', positionVehicleDropdownMenu);
 }
 
 function openVehicleModal(mode = 'add') {
@@ -6338,23 +7235,33 @@ async function saveVehicleProfile() {
     updatedAt: new Date().toISOString()
   };
 
-  let newCarRef = null;
-  // Immediate Local Cache update
+  let targetCar = null;
   if (editId) {
     const idx = userVehicles.findIndex(v => v.id === editId);
     if (idx !== -1) {
-      userVehicles[idx] = { ...userVehicles[idx], ...payload };
-      if (activeVehicleId === editId) activeVehicle = userVehicles[idx];
+      userVehicles[idx] = {
+        ...userVehicles[idx],
+        ...payload,
+        _syncStatus: 'pending',
+        _syncError: '',
+        updatedAtMs: Date.now()
+      };
+      targetCar = userVehicles[idx];
+      if (activeVehicleId === editId) activeVehicle = targetCar;
     }
   } else {
-    newCarRef = {
-      id: 'car_' + Date.now(),
+    targetCar = {
+      id: generateStableCarId('car'),
       ...payload,
+      _syncStatus: 'pending',
+      _syncError: '',
+      updatedAtMs: Date.now(),
       createdAt: new Date().toISOString()
     };
-    userVehicles.unshift(newCarRef);
-    activeVehicleId = newCarRef.id;
-    activeVehicle = newCarRef;
+    userVehicles.unshift(targetCar);
+    activeVehicleId = targetCar.id;
+    activeVehicle = targetCar;
+    localStorage.setItem('smartflow_active_car_' + currentUser.uid, targetCar.id);
   }
 
   saveLocalCarData('vehicles', userVehicles);
@@ -6362,32 +7269,16 @@ async function saveVehicleProfile() {
   populateVehicleSelectDropdowns();
   calculateCarMetrics();
   closeVehicleModal();
-  showToast(editId ? "Vehicle updated!" : "Vehicle profile created!", "success");
 
-  // Cloud Firestore Sync in background
-  try {
-    if (editId) {
-      await db.collection('users').doc(currentUser.uid).collection('vehicles').doc(editId).set({
-        ...payload,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-      }, { merge: true });
-    } else if (newCarRef) {
-      const docRef = await db.collection('users').doc(currentUser.uid).collection('vehicles').add({
-        ...payload,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-      const oldId = newCarRef.id;
-      newCarRef.id = docRef.id;
-      if (activeVehicleId === oldId) {
-        activeVehicleId = docRef.id;
-        localStorage.setItem('smartflow_active_car_' + currentUser.uid, docRef.id);
-      }
-      saveLocalCarData('vehicles', userVehicles);
-      updateVehicleUI();
-      populateVehicleSelectDropdowns();
+  if (targetCar) {
+    const res = await syncSingleRecordToCloud('vehicles', 'vehicles', targetCar);
+    if (res.ok) {
+      showToast(editId ? "Vehicle updated & synced to cloud!" : "Vehicle profile created & synced to cloud!", "success");
+    } else if (res.offline) {
+      showToast(editId ? "Vehicle updated locally (Offline — Sync Pending)" : "Vehicle saved locally (Offline — Sync Pending)", "warning");
+    } else {
+      showToast(`Vehicle saved locally — Cloud sync failed (${res.reason})`, "warning");
     }
-  } catch (err) {
-    console.warn("Cloud vehicle save notice (saved locally):", err.message);
   }
 }
 
@@ -6395,6 +7286,7 @@ async function deleteVehicle(vehicleId) {
   if (!confirm("Are you sure you want to delete this vehicle?")) return;
 
   userVehicles = userVehicles.filter(v => v.id !== vehicleId);
+  enqueueCarDeleteTombstone('vehicles', vehicleId);
   saveLocalCarData('vehicles', userVehicles);
 
   if (activeVehicleId === vehicleId) {
@@ -6405,20 +7297,547 @@ async function deleteVehicle(vehicleId) {
   updateVehicleUI();
   populateVehicleSelectDropdowns();
   calculateCarMetrics();
-  showToast("Vehicle removed", "info");
+
+  if (!currentUser || !navigator.onLine) {
+    showToast("Vehicle deleted locally (Offline — delete queued)", "info");
+    return;
+  }
 
   try {
-    if (currentUser) {
-      await db.collection('users').doc(currentUser.uid).collection('vehicles').doc(vehicleId).delete();
-    }
+    await withCloudTimeout(
+      db.collection('users').doc(currentUser.uid).collection('vehicles').doc(vehicleId).delete()
+    );
+    dequeueCarDeleteTombstone('vehicles', vehicleId);
+    renderCarSyncStatusUI();
+    showToast("Vehicle removed & synced to cloud", "info");
   } catch (err) {
-    console.warn("Cloud vehicle delete notice:", err.message);
+    carLastSyncError = err?.message || 'Delete failed';
+    renderCarSyncStatusUI();
+    showToast(`Vehicle removed locally — cloud delete pending (${carLastSyncError})`, "warning");
   }
 }
 
 // --------------------------------------------------------------------------
-// 8. 3-Way Auto Math & Fuel Tracking
+// 8. Official Pakistan Petrol Price Sync Engine & Smart 3-Way Auto-Fill
 // --------------------------------------------------------------------------
+const FUEL_PRICE_CACHE_TTL_MS = 30 * 60 * 1000;
+const PRODUCTION_FUEL_API_URL = 'https://expense-tracker-tau-lilac-66.vercel.app/api/fuel-prices';
+
+const officialFuelState = {
+  payload: null,
+  status: 'idle',        // 'updated' | 'cached' | 'offline' | 'failed' | 'manual'
+  error: '',
+  district: '',
+  history: [],
+  manualOverride: false,
+  selectedDatePrice: null,
+  inFlight: null
+};
+
+function getPakistanTodayYMDClient() {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Karachi',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(new Date());
+    const y = parts.find(p => p.type === 'year')?.value || '1970';
+    const m = parts.find(p => p.type === 'month')?.value || '01';
+    const d = parts.find(p => p.type === 'day')?.value || '01';
+    return `${y}-${m}-${d}`;
+  } catch {
+    return new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
+  }
+}
+
+function getOfficialFuelStorageKeys() {
+  const uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) ? currentUser.uid : 'anon';
+  return {
+    cacheKey: `smartflow_official_fuel_cache_${uid}`,
+    historyKey: `smartflow_fuel_price_history_${uid}`,
+    districtKey: `smartflow_fuel_district_${uid}`
+  };
+}
+
+function resolveFuelPriceApiBase() {
+  try {
+    const override = localStorage.getItem('smartflow_fuel_api_override');
+    if (override && /^https?:\/\//i.test(override)) return override.replace(/\/+$/, '');
+  } catch { }
+  if (
+    typeof window !== 'undefined' &&
+    window.location &&
+    (window.location.protocol === 'http:' || window.location.protocol === 'https:') &&
+    /^(localhost|127\.0\.0\.1|expense-tracker-tau-lilac-66\.vercel\.app)$/i.test(window.location.hostname)
+  ) {
+    return `${window.location.origin}/api/fuel-prices`;
+  }
+  return PRODUCTION_FUEL_API_URL;
+}
+
+function resetOfficialFuelState() {
+  officialFuelState.payload = null;
+  officialFuelState.status = 'idle';
+  officialFuelState.error = '';
+  officialFuelState.district = '';
+  officialFuelState.history = [];
+  officialFuelState.manualOverride = false;
+  officialFuelState.selectedDatePrice = null;
+  renderOfficialFuelPriceUI();
+}
+
+function loadOfficialFuelCache() {
+  const { cacheKey, historyKey, districtKey } = getOfficialFuelStorageKeys();
+  try {
+    officialFuelState.district = localStorage.getItem(districtKey) || '';
+    const histRaw = localStorage.getItem(historyKey);
+    officialFuelState.history = histRaw ? JSON.parse(histRaw) : [];
+    if (!Array.isArray(officialFuelState.history)) officialFuelState.history = [];
+
+    const raw = localStorage.getItem(cacheKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.data && parsed.data.petrol && Number.isFinite(parsed.data.petrol.applicablePrice)) {
+        // Respect Pakistan Standard Time effective date strictly
+        const todayPst = getPakistanTodayYMDClient();
+        if (!parsed.data.petrol.effectiveDate || parsed.data.petrol.effectiveDate <= todayPst) {
+          officialFuelState.payload = parsed.data;
+          officialFuelState.status = navigator.onLine ? 'cached' : 'offline';
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('loadOfficialFuelCache warning:', e);
+  }
+  const distSel = document.getElementById('fuelDistrictSelect');
+  if (distSel && distSel.value !== officialFuelState.district) {
+    distSel.value = officialFuelState.district;
+  }
+  renderOfficialFuelPriceUI();
+}
+
+function saveOfficialFuelCache(payload) {
+  if (!payload || !payload.petrol) return;
+  const { cacheKey, historyKey } = getOfficialFuelStorageKeys();
+  try {
+    localStorage.setItem(cacheKey, JSON.stringify({ savedAtMs: Date.now(), data: payload }));
+
+    const nextHist = Array.isArray(officialFuelState.history) ? [...officialFuelState.history] : [];
+    const mergePoint = (pt) => {
+      if (!pt || !pt.date || !Number.isFinite(Number(pt.petrolPrice))) return;
+      const clean = {
+        date: pt.date,
+        fuelType: pt.fuelType || 'Petrol (MS)',
+        petrolPrice: Number(pt.petrolPrice),
+        dieselPrice: Number.isFinite(Number(pt.dieselPrice)) ? Number(pt.dieselPrice) : null,
+        exDepotPetrol: Number.isFinite(Number(pt.exDepotPetrol)) ? Number(pt.exDepotPetrol) : null,
+        priceType: pt.priceType || 'official_retail_pump',
+        sourceName: pt.sourceName || 'OGRA Pakistan',
+        sourceUrl: pt.sourceUrl || payload.petrol.notificationUrl || payload.petrol.sourceUrl || '',
+        fetchedAt: pt.fetchedAt || payload.fetchedAt || new Date().toISOString()
+      };
+      const idx = nextHist.findIndex(x => x.date === clean.date && x.priceType === clean.priceType);
+      if (idx !== -1) nextHist[idx] = { ...nextHist[idx], ...clean };
+      else nextHist.push(clean);
+    };
+
+    if (Array.isArray(payload.historySeed)) payload.historySeed.forEach(mergePoint);
+    mergePoint({
+      date: payload.petrol.effectiveDate,
+      fuelType: payload.petrol.fuelType || 'Petrol (MS)',
+      petrolPrice: payload.petrol.applicablePrice,
+      dieselPrice: payload.diesel ? payload.diesel.applicablePrice : null,
+      exDepotPetrol: payload.petrol.exDepotPrice,
+      priceType: payload.petrol.priceBasis,
+      sourceName: payload.petrol.sourceName || 'OGRA Pakistan',
+      sourceUrl: payload.petrol.notificationUrl || payload.petrol.sourceUrl,
+      fetchedAt: payload.fetchedAt
+    });
+
+    nextHist.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    officialFuelState.history = nextHist.slice(-40);
+    localStorage.setItem(historyKey, JSON.stringify(officialFuelState.history));
+  } catch (e) {
+    console.warn('saveOfficialFuelCache warning:', e);
+  }
+}
+
+function getEffectiveFuelPriceForDate(targetYMD) {
+  const todayPst = getPakistanTodayYMDClient();
+  const capped = targetYMD && targetYMD <= todayPst ? targetYMD : todayPst;
+
+  if (officialFuelState.history.length > 0) {
+    const eligible = officialFuelState.history
+      .filter(h => h && h.date && h.date <= capped && Number.isFinite(h.petrolPrice) && h.petrolPrice >= 50)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    if (eligible.length > 0) {
+      return {
+        price: eligible[0].petrolPrice,
+        effectiveDate: eligible[0].date,
+        sourceUrl: eligible[0].sourceUrl,
+        priceType: eligible[0].priceType,
+        isHistorical: officialFuelState.payload?.petrol?.effectiveDate !== eligible[0].date
+      };
+    }
+  }
+  if (officialFuelState.payload && officialFuelState.payload.petrol) {
+    const p = officialFuelState.payload.petrol;
+    if (!p.effectiveDate || p.effectiveDate <= todayPst) {
+      return {
+        price: p.applicablePrice,
+        effectiveDate: p.effectiveDate,
+        sourceUrl: p.notificationUrl || p.sourceUrl,
+        priceType: p.priceBasis,
+        isHistorical: false
+      };
+    }
+  }
+  return null;
+}
+
+function onFuelDistrictChanged(district) {
+  officialFuelState.district = String(district || '').trim();
+  const { districtKey } = getOfficialFuelStorageKeys();
+  try { localStorage.setItem(districtKey, officialFuelState.district); } catch { }
+  officialFuelState.manualOverride = false;
+  if (officialFuelState.payload?.petrol) {
+    const dKey = officialFuelState.district.toLowerCase();
+    const distInfo = dKey && officialFuelState.payload.districts?.[dKey];
+    if (distInfo && Number.isFinite(Number(distInfo.ms))) {
+      officialFuelState.payload.petrol.applicablePrice = Number(distInfo.ms);
+      officialFuelState.payload.petrol.retailPrice = Number(distInfo.ms);
+      officialFuelState.payload.petrol.priceBasisLabel = `Official Retail (${distInfo.depot || officialFuelState.district} Depot)`;
+      if (officialFuelState.payload.diesel && Number.isFinite(Number(distInfo.hsd))) {
+        officialFuelState.payload.diesel.applicablePrice = Number(distInfo.hsd);
+      }
+      renderOfficialFuelPriceUI();
+      applyOfficialPriceToFuelForm(false);
+    }
+  }
+  refreshOfficialFuelPrice({ force: false, silent: false });
+}
+
+async function refreshOfficialFuelPrice({ force = false, targetDate = '', silent = true } = {}) {
+  if (!officialFuelState.payload) loadOfficialFuelCache();
+
+  if (!navigator.onLine) {
+    officialFuelState.status = officialFuelState.payload ? 'offline' : 'offline';
+    renderOfficialFuelPriceUI();
+    if (!silent) {
+      showToast(
+        officialFuelState.payload
+          ? `Offline — using cached OGRA price Rs. ${officialFuelState.payload.petrol.applicablePrice}/L`
+          : 'Offline — no cached fuel price available. Enter manually.',
+        'warning'
+      );
+    }
+    return { ok: false, offline: true, payload: officialFuelState.payload };
+  }
+
+  // Respect client cache TTL unless forced refresh or historical date lookup
+  const { cacheKey } = getOfficialFuelStorageKeys();
+  if (!force && !targetDate && officialFuelState.payload) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(cacheKey) || '{}');
+      const age = Date.now() - Number(saved.savedAtMs || 0);
+      if (age >= 0 && age < FUEL_PRICE_CACHE_TTL_MS && (!officialFuelState.district || saved.district === officialFuelState.district)) {
+        officialFuelState.status = 'cached';
+        renderOfficialFuelPriceUI();
+        applyOfficialPriceToFuelForm(false);
+        return { ok: true, cached: true, payload: officialFuelState.payload };
+      }
+    } catch { }
+  }
+
+  if (officialFuelState.inFlight && !force) {
+    return officialFuelState.inFlight;
+  }
+
+  const refreshBtn = document.getElementById('dashFuelRefreshBtn');
+  if (refreshBtn) refreshBtn.classList.add('spinning');
+
+  const execFetch = (async () => {
+    const base = resolveFuelPriceApiBase();
+    const u = new URL(base);
+    if (officialFuelState.district) u.searchParams.set('district', officialFuelState.district);
+    if (targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)) u.searchParams.set('date', targetDate);
+    if (force) u.searchParams.set('refresh', '1');
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const res = await fetch(u.toString(), {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        cache: 'no-store',
+        signal: ctrl.signal
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      clearTimeout(timer);
+      if (!data || data.ok !== true || !data.petrol || !Number.isFinite(Number(data.petrol.applicablePrice))) {
+        throw new Error('Malformed official price response');
+      }
+      const pVal = Number(data.petrol.applicablePrice);
+      if (pVal < 50 || pVal > 1200) {
+        throw new Error('Price out of verified bounds');
+      }
+
+      // Enforce Pakistan Standard Time effective-date check strictly on client too
+      const todayPst = getPakistanTodayYMDClient();
+      if (data.petrol.effectiveDate && data.petrol.effectiveDate > todayPst) {
+        throw new Error(`Notification dated ${data.petrol.effectiveDate} is not yet effective in PKT`);
+      }
+
+      if (targetDate) {
+        officialFuelState.selectedDatePrice = data;
+      } else {
+        officialFuelState.payload = data;
+        officialFuelState.status = data.staleWarning ? 'cached' : 'updated';
+        officialFuelState.error = data.staleWarning || '';
+        saveOfficialFuelCache(data);
+        try {
+          const cur = JSON.parse(localStorage.getItem(cacheKey) || '{}');
+          cur.district = officialFuelState.district;
+          localStorage.setItem(cacheKey, JSON.stringify(cur));
+        } catch { }
+      }
+
+      renderOfficialFuelPriceUI();
+      if (typeof renderFuelPriceTrendChart === 'function') renderFuelPriceTrendChart();
+      applyOfficialPriceToFuelForm(false);
+
+      if (!silent && !targetDate) {
+        showToast(`⛽ Official Petrol Price Updated: Rs. ${pVal.toFixed(2)}/L (${data.petrol.effectiveDate})`, 'success');
+      }
+      return { ok: true, payload: data };
+    } catch (err) {
+      clearTimeout(timer);
+      const isAbort = err?.name === 'AbortError' || /abort/i.test(String(err?.message || err));
+      officialFuelState.error = isAbort
+        ? 'Official rate check timed out — showing saved official price'
+        : (err?.message || 'Price endpoint unavailable');
+      officialFuelState.status = officialFuelState.payload ? 'cached' : 'failed';
+      renderOfficialFuelPriceUI();
+      if (!silent) {
+        showToast(
+          officialFuelState.payload
+            ? `Price update failed (${officialFuelState.error}) — using cached Rs. ${officialFuelState.payload.petrol.applicablePrice}/L`
+            : `Official price unavailable (${officialFuelState.error}). Enter price manually.`,
+          'warning'
+        );
+      }
+      return { ok: false, error: officialFuelState.error, payload: officialFuelState.payload };
+    } finally {
+      clearTimeout(timer);
+      officialFuelState.inFlight = null;
+      if (refreshBtn) refreshBtn.classList.remove('spinning');
+    }
+  })();
+
+  officialFuelState.inFlight = execFetch;
+  return execFetch;
+}
+
+function getFuelStatusMeta() {
+  if (officialFuelState.manualOverride) {
+    return { label: 'Manual Price', cls: 'status-manual' };
+  }
+  if (!navigator.onLine || officialFuelState.status === 'offline') {
+    return {
+      label: officialFuelState.payload ? 'Offline (Cached)' : 'Offline',
+      cls: 'status-offline'
+    };
+  }
+  if (officialFuelState.status === 'updated') {
+    return { label: 'Official Price Updated', cls: 'status-updated' };
+  }
+  if (officialFuelState.status === 'cached') {
+    return { label: 'Cached Official Price', cls: 'status-cached' };
+  }
+  if (officialFuelState.status === 'failed') {
+    return { label: officialFuelState.payload ? 'Update Failed (Cached)' : 'Price Update Failed', cls: 'status-failed' };
+  }
+  return { label: 'Checking OGRA...', cls: 'status-cached' };
+}
+
+function renderOfficialFuelPriceUI() {
+  const payload = officialFuelState.payload;
+  const p = payload?.petrol || null;
+  const d = payload?.diesel || null;
+  const meta = getFuelStatusMeta();
+
+  const applyBadge = (elId) => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.className = `official-fuel-badge ${meta.cls}`;
+    el.innerText = meta.label;
+  };
+  applyBadge('dashFuelStatusBadge');
+  applyBadge('fuelFormPriceStatusBadge');
+
+  const dashPrice = document.getElementById('dashPetrolPrice');
+  const dashBasis = document.getElementById('dashPetrolBasis');
+  const dashDelta = document.getElementById('dashPetrolDelta');
+  const dashExDepot = document.getElementById('dashPetrolExDepot');
+  const dashDiesel = document.getElementById('dashDieselPrice');
+  const dashEff = document.getElementById('dashPetrolEffDate');
+  const dashSynced = document.getElementById('dashPetrolSyncedAt');
+  const dashLink = document.getElementById('dashPetrolSourceLink');
+
+  if (p) {
+    if (dashPrice) dashPrice.innerText = `Rs. ${Number(p.applicablePrice).toFixed(2)} /L`;
+    if (dashBasis) dashBasis.innerText = `${p.sourceName || 'OGRA'} • ${p.priceBasisLabel || 'Official Price'}`;
+    if (dashExDepot) {
+      dashExDepot.innerText = p.exDepotPrice
+        ? `Ex-Depot Base: Rs. ${Number(p.exDepotPrice).toFixed(2)}/L`
+        : 'Official OGRA Publication';
+    }
+    if (dashDelta) {
+      if (Number.isFinite(Number(p.priceChange)) && Number.isFinite(Number(p.previousPrice))) {
+        const ch = Number(p.priceChange);
+        dashDelta.style.display = 'inline-flex';
+        dashDelta.className = `rate-delta-pill ${ch < 0 ? 'down' : ch > 0 ? 'up' : 'flat'}`;
+        dashDelta.innerText = `${ch > 0 ? '+' : ''}${ch.toFixed(2)} vs Rs. ${Number(p.previousPrice).toFixed(2)}`;
+      } else {
+        dashDelta.style.display = 'none';
+      }
+    }
+    if (dashDiesel) {
+      dashDiesel.innerText = d && Number.isFinite(Number(d.applicablePrice))
+        ? `Rs. ${Number(d.applicablePrice).toFixed(2)} /L`
+        : 'Rs. -- /L';
+    }
+    if (dashEff) dashEff.innerText = p.effectiveDate || '--';
+    if (dashSynced) {
+      const ts = payload.fetchedAt ? new Date(payload.fetchedAt) : null;
+      const tsStr = ts && !isNaN(ts.getTime())
+        ? ts.toLocaleString('en-PK', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+        : (payload.fetchedAt || 'Just now');
+      const warnTag = officialFuelState.status === 'offline' || officialFuelState.status === 'failed'
+        ? ' • Newer price may be available'
+        : '';
+      dashSynced.innerText = `Synced: ${tsStr}${warnTag}`;
+    }
+    if (dashLink) {
+      dashLink.href = p.notificationUrl || p.sourceUrl || 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2';
+    }
+  } else {
+    if (dashPrice) dashPrice.innerText = 'Rs. -- /L';
+    if (dashExDepot) dashExDepot.innerText = officialFuelState.status === 'failed'
+      ? 'Tap Refresh when backend/internet available, or enter rate manually in Add Fuel'
+      : 'Waiting for OGRA official sync...';
+  }
+
+  // Sync Add Fuel Form Banner
+  const formRate = document.getElementById('fuelFormOfficialRateText');
+  const formSub = document.getElementById('fuelFormOfficialSubText');
+  const applyOfficialBtn = document.getElementById('btnApplyOfficialFuelPrice');
+  const dateInputVal = document.getElementById('fuelDate')?.value?.slice(0, 10) || getPakistanTodayYMDClient();
+  const dateMatch = getEffectiveFuelPriceForDate(dateInputVal);
+
+  if (formRate) {
+    if (dateMatch) {
+      formRate.innerText = `Official Petrol: Rs. ${Number(dateMatch.price).toFixed(2)} /L`;
+    } else {
+      formRate.innerText = officialFuelState.status === 'failed' ? 'Official Rate Unavailable' : 'Official Petrol: Rs. -- /L';
+    }
+  }
+  if (formSub) {
+    if (officialFuelState.manualOverride) {
+      formSub.innerText = dateMatch
+        ? `Manual rate active (Official OGRA is Rs. ${Number(dateMatch.price).toFixed(2)}/L — tap "Use Official" to reset)`
+        : 'Manual price entered by user';
+    } else if (dateMatch) {
+      formSub.innerText = `Effective ${dateMatch.effectiveDate} • ${dateMatch.isHistorical ? 'Historical Date Rate' : (p?.priceBasisLabel || 'OGRA Verified')}`;
+    } else {
+      formSub.innerText = officialFuelState.error || 'Enter petrol price per litre manually or tap Refresh Price';
+    }
+  }
+  if (applyOfficialBtn) {
+    applyOfficialBtn.style.display = (officialFuelState.manualOverride && dateMatch) ? 'inline-flex' : 'none';
+  }
+}
+
+function applyOfficialPriceToFuelForm(forceOverwrite = false) {
+  if (officialFuelState.manualOverride && !forceOverwrite) return;
+  const priceInput = document.getElementById('fuelPricePerLitre');
+  if (!priceInput) return;
+  if (forceOverwrite) officialFuelState.manualOverride = false;
+
+  const dateYMD = document.getElementById('fuelDate')?.value?.slice(0, 10) || getPakistanTodayYMDClient();
+  const match = getEffectiveFuelPriceForDate(dateYMD);
+  if (match && Number.isFinite(match.price)) {
+    // Only auto-fill if empty or we are NOT overwriting a manual user price
+    if (forceOverwrite || !officialFuelState.manualOverride) {
+      priceInput.value = Number(match.price).toFixed(2);
+      const totalVal = parseFloat(document.getElementById('fuelTotalAmount')?.value) || 0;
+      const litresInput = document.getElementById('fuelLitres');
+      if (totalVal > 0 && litresInput) {
+        litresInput.value = (totalVal / match.price).toFixed(2);
+      }
+    }
+  }
+  renderOfficialFuelPriceUI();
+  updateFuelFormLiveSummary();
+}
+
+function onFuelFormDateChanged() {
+  const dateYMD = document.getElementById('fuelDate')?.value?.slice(0, 10) || '';
+  if (!dateYMD) return;
+  if (!officialFuelState.manualOverride) {
+    const match = getEffectiveFuelPriceForDate(dateYMD);
+    if (match) {
+      applyOfficialPriceToFuelForm(true);
+    }
+    const todayPst = getPakistanTodayYMDClient();
+    if (navigator.onLine && dateYMD <= todayPst && (!match || match.effectiveDate !== dateYMD)) {
+      refreshOfficialFuelPrice({ force: false, targetDate: dateYMD, silent: true }).then(res => {
+        if (res?.ok && res.payload?.petrol && !officialFuelState.manualOverride) {
+          const priceInput = document.getElementById('fuelPricePerLitre');
+          if (priceInput) {
+            priceInput.value = Number(res.payload.petrol.applicablePrice).toFixed(2);
+            calculate3WayFuel('price');
+          }
+        }
+      });
+    }
+  }
+  updateFuelFormLiveSummary();
+}
+
+function prepareCarFuelFormForOpen() {
+  const fuelDateInput = document.getElementById('fuelDate');
+  if (fuelDateInput && !fuelDateInput.value) {
+    const now = new Date();
+    fuelDateInput.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  const vehSel = document.getElementById('fuelVehicleSelect');
+  if (vehSel && activeVehicleId) vehSel.value = activeVehicleId;
+
+  const latestOdo = getLatestVehicleOdometer(vehSel?.value || activeVehicleId);
+  const odoHint = document.getElementById('fuelOdoHint');
+  const odoInput = document.getElementById('fuelOdometer');
+  if (odoHint) {
+    odoHint.innerText = latestOdo > 0
+      ? `Last saved odometer: ${formatOdometerDisplay(latestOdo)} km`
+      : 'Required for fuel average calculation';
+  }
+  if (odoInput && latestOdo > 0) {
+    odoInput.placeholder = `Above ${formatOdometerDisplay(latestOdo)} km`;
+  }
+
+  const stInput = document.getElementById('fuelStation');
+  if (stInput && !stInput.value) {
+    const lastWithStation = carFuelRecords.find(r => (!activeVehicleId || r.vehicleId === activeVehicleId) && r.station);
+    if (lastWithStation) stInput.placeholder = `Last: ${lastWithStation.station}`;
+  }
+
+  applyOfficialPriceToFuelForm(false);
+  updateFuelFormLiveSummary();
+}
+
 function calculate3WayFuel(changedField) {
   const priceInput = document.getElementById('fuelPricePerLitre');
   const litresInput = document.getElementById('fuelLitres');
@@ -6429,10 +7848,23 @@ function calculate3WayFuel(changedField) {
   const total = parseFloat(totalInput?.value) || 0;
 
   if (changedField === 'price') {
-    if (price > 0 && litres > 0) {
-      totalInput.value = (price * litres).toFixed(2);
-    } else if (price > 0 && total > 0) {
+    const offMatch = getEffectiveFuelPriceForDate(document.getElementById('fuelDate')?.value?.slice(0, 10));
+    if (price > 0 && offMatch && Math.abs(price - Number(offMatch.price)) > 0.02) {
+      officialFuelState.manualOverride = true;
+    } else if (!price) {
+      officialFuelState.manualOverride = false;
+    }
+    if (price > 0 && total > 0) {
       litresInput.value = (total / price).toFixed(2);
+    } else if (price > 0 && litres > 0) {
+      totalInput.value = (price * litres).toFixed(2);
+    }
+    renderOfficialFuelPriceUI();
+  } else if (changedField === 'total') {
+    if (total > 0 && price > 0) {
+      litresInput.value = (total / price).toFixed(2);
+    } else if (total > 0 && litres > 0) {
+      priceInput.value = (total / litres).toFixed(2);
     }
   } else if (changedField === 'litres') {
     if (litres > 0 && price > 0) {
@@ -6440,11 +7872,49 @@ function calculate3WayFuel(changedField) {
     } else if (litres > 0 && total > 0) {
       priceInput.value = (total / litres).toFixed(2);
     }
-  } else if (changedField === 'total') {
-    if (total > 0 && price > 0) {
-      litresInput.value = (total / price).toFixed(2);
-    } else if (total > 0 && litres > 0) {
-      priceInput.value = (total / litres).toFixed(2);
+  }
+  updateFuelFormLiveSummary();
+}
+
+function updateFuelFormLiveSummary() {
+  const el = id => document.getElementById(id);
+  if (!el('addFuelEstimateSummary')) return;
+
+  const vid = el('fuelVehicleSelect')?.value || activeVehicleId;
+  const prevOdo = getLatestVehicleOdometer(vid);
+  const currOdo = parseOdometerInputValue(el('fuelOdometer')?.value);
+  const litres = parseFloat(el('fuelLitres')?.value) || 0;
+  const total = parseFloat(el('fuelTotalAmount')?.value) || 0;
+
+  const eff = calculateWeightedFuelAverage(vid);
+  const tripDist = (!isNaN(currOdo) && currOdo > prevOdo && prevOdo > 0)
+    ? Math.round((currOdo - prevOdo) * 10) / 10
+    : 0;
+
+  if (el('fuelSummaryPrevOdo')) el('fuelSummaryPrevOdo').innerText = prevOdo > 0 ? `${formatOdometerDisplay(prevOdo)} km` : '-- km';
+  if (el('fuelSummaryCurrOdo')) el('fuelSummaryCurrOdo').innerText = (!isNaN(currOdo) && currOdo > 0) ? `${formatOdometerDisplay(currOdo)} km` : '-- km';
+  if (el('fuelSummaryDist')) el('fuelSummaryDist').innerText = tripDist > 0 ? `+${formatOdometerDisplay(tripDist)} km` : '-- km';
+  if (el('fuelSummaryLitres')) el('fuelSummaryLitres').innerText = litres > 0 ? `${litres.toFixed(2)} L` : '-- L';
+
+  const latestAvgNum = eff.latestAvgKmPerL ? Number(eff.latestAvgKmPerL) : null;
+  if (el('fuelSummaryLatestAvg')) el('fuelSummaryLatestAvg').innerText = latestAvgNum ? `${eff.latestAvgKmPerL} km/L` : 'Needs 2 full refills';
+  if (el('fuelSummaryWeightedAvg')) el('fuelSummaryWeightedAvg').innerText = eff.hasData ? `${eff.avgKmPerL} km/L` : '-- km/L';
+  if (el('fuelSummaryL100')) el('fuelSummaryL100').innerText = eff.hasData ? `${eff.lPer100km} L/100km` : '-- L/100km';
+
+  const costPerKmStr = (tripDist > 0 && total > 0)
+    ? `Rs. ${(total / tripDist).toFixed(1)} /km`
+    : (eff.hasData && eff.costPerKm ? `Rs. ${eff.costPerKm} /km` : 'Rs. -- /km');
+  if (el('fuelSummaryCostPerKm')) el('fuelSummaryCostPerKm').innerText = costPerKmStr;
+
+  const estRangeEl = el('fuelSummaryEstRange');
+  if (estRangeEl) {
+    if (litres > 0 && latestAvgNum && latestAvgNum > 0) {
+      const estKm = Math.round(litres * latestAvgNum);
+      estRangeEl.innerText = `~${estKm.toLocaleString()} km (Est.)`;
+    } else if (litres > 0) {
+      estRangeEl.innerText = 'Needs prior verified avg';
+    } else {
+      estRangeEl.innerText = '-- km';
     }
   }
 }
@@ -6457,7 +7927,7 @@ async function saveCarFuelEntry() {
   const price = parseFloat(document.getElementById('fuelPricePerLitre').value) || 0;
   const litres = parseFloat(document.getElementById('fuelLitres').value) || 0;
   const total = parseFloat(document.getElementById('fuelTotalAmount').value) || 0;
-  const rawOdo = parseFloat(document.getElementById('fuelOdometer').value);
+  const rawOdo = parseOdometerInputValue(document.getElementById('fuelOdometer').value);
   const odometer = !isNaN(rawOdo) && rawOdo > 0 ? Math.round(rawOdo * 10) / 10 : 0;
   const isFullTank = document.getElementById('fuelIsFullTank').checked;
   const station = document.getElementById('fuelStation').value.trim();
@@ -6476,18 +7946,29 @@ async function saveCarFuelEntry() {
     return;
   }
 
+  const entryYMD = (dateVal || '').slice(0, 10) || getPakistanTodayYMDClient();
+  const offSnap = getEffectiveFuelPriceForDate(entryYMD);
+  const finalPrice = price > 0 ? Math.round(price * 100) / 100 : Math.round((total / litres) * 100) / 100;
+
   const newFuelRecord = {
-    id: 'fuel_' + Date.now(),
+    id: generateStableCarId('fuel'),
     userId: currentUser.uid,
     vehicleId,
     date: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
-    pricePerLitre: price > 0 ? price : (total / litres),
+    pricePerLitre: finalPrice,
+    officialRefPrice: offSnap ? Number(offSnap.price) : null,
+    officialEffectiveDate: offSnap ? offSnap.effectiveDate : null,
+    officialSourceUrl: offSnap ? offSnap.sourceUrl : null,
+    priceOverridden: Boolean(officialFuelState.manualOverride),
     litres: parseFloat(litres.toFixed(2)),
     totalAmount: parseFloat(total.toFixed(2)),
     odometer,
     isFullTank,
     station,
     notes,
+    _syncStatus: 'pending',
+    _syncError: '',
+    updatedAtMs: Date.now(),
     createdAt: new Date().toISOString()
   };
 
@@ -6497,25 +7978,20 @@ async function saveCarFuelEntry() {
   renderCarFuelHistory();
   calculateCarMetrics();
   resetCarFuelForm();
-  showToast("⛽ Petrol refill recorded successfully!", "success");
 
-  // Cloud Firestore Sync in background
-  try {
-    const { id: _tempId, ...cloudFuelData } = newFuelRecord;
-    const docRef = await db.collection('users').doc(currentUser.uid).collection('car_fuel').add({
-      ...cloudFuelData,
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    newFuelRecord.id = docRef.id;
-    saveLocalCarData('fuel', carFuelRecords);
-    renderCarFuelHistory();
-  } catch (err) {
-    console.warn("Cloud fuel save notice (saved locally):", err.message);
+  const syncRes = await syncSingleRecordToCloud('fuel', 'car_fuel', newFuelRecord);
+  if (syncRes.ok) {
+    showToast("⛽ Petrol refill saved & synced to cloud!", "success");
+  } else if (syncRes.offline) {
+    showToast("⛽ Petrol refill saved locally (Offline — Sync Pending)", "warning");
+  } else {
+    showToast(`⛽ Saved locally — Cloud sync failed (${syncRes.reason})`, "warning");
   }
 }
 
 function resetCarFuelForm() {
   document.getElementById('carFuelForm')?.reset();
+  officialFuelState.manualOverride = false;
   const fuelDateInput = document.getElementById('fuelDate');
   if (fuelDateInput) {
     const now = new Date();
@@ -6527,23 +8003,34 @@ function resetCarFuelForm() {
     const sel = document.getElementById('fuelVehicleSelect');
     if (sel) sel.value = activeVehicleId;
   }
+  applyOfficialPriceToFuelForm(true);
 }
 
 async function deleteCarFuelEntry(fuelId) {
   if (!confirm("Are you sure you want to delete this fuel record?")) return;
 
   carFuelRecords = carFuelRecords.filter(r => r.id !== fuelId);
+  enqueueCarDeleteTombstone('car_fuel', fuelId);
   saveLocalCarData('fuel', carFuelRecords);
   renderCarFuelHistory();
   calculateCarMetrics();
-  showToast("Fuel entry deleted", "info");
+
+  if (!currentUser || !navigator.onLine) {
+    showToast("Fuel entry deleted locally (Offline — delete queued)", "info");
+    return;
+  }
 
   try {
-    if (currentUser) {
-      await db.collection('users').doc(currentUser.uid).collection('car_fuel').doc(fuelId).delete();
-    }
+    await withCloudTimeout(
+      db.collection('users').doc(currentUser.uid).collection('car_fuel').doc(fuelId).delete()
+    );
+    dequeueCarDeleteTombstone('car_fuel', fuelId);
+    renderCarSyncStatusUI();
+    showToast("Fuel entry deleted & synced", "info");
   } catch (e) {
-    console.warn("Cloud fuel delete notice:", e.message);
+    carLastSyncError = e?.message || 'Delete failed';
+    renderCarSyncStatusUI();
+    showToast(`Deleted locally — cloud delete pending (${carLastSyncError})`, "warning");
   }
 }
 
@@ -6579,19 +8066,37 @@ function renderCarFuelHistory() {
   }
   if (emptyState) emptyState.style.display = 'none';
 
-  // Sort ascending temporarily to calculate per-interval efficiency
+  // Sort ascending temporarily to calculate per-interval full-tank-to-full-tank efficiency cleanly
   const sortedAsc = [...list].sort((a, b) => (a.odometer || 0) - (b.odometer || 0));
   const intervalMap = {};
+  let tblLastFullOdo = null;
+  let tblAccLitres = 0;
 
-  for (let i = 1; i < sortedAsc.length; i++) {
-    const prev = sortedAsc[i - 1];
+  for (let i = 0; i < sortedAsc.length; i++) {
     const curr = sortedAsc[i];
-    const dist = Math.round(((Number(curr.odometer) || 0) - (Number(prev.odometer) || 0)) * 10) / 10;
-    if (dist > 0 && curr.isFullTank && curr.litres > 0) {
-      const eff = (dist / curr.litres).toFixed(1);
-      intervalMap[curr.id] = `+${dist} km • <strong style="color: #34D399;">${eff} km/L</strong>`;
-    } else if (dist > 0) {
-      intervalMap[curr.id] = `+${dist} km (Partial)`;
+    const prevOdo = i > 0 ? (Number(sortedAsc[i - 1].odometer) || 0) : 0;
+    const stepDist = i > 0 ? Math.round(((Number(curr.odometer) || 0) - prevOdo) * 10) / 10 : 0;
+
+    if (curr.isFullTank) {
+      tblAccLitres += (Number(curr.litres) || 0);
+      if (tblLastFullOdo !== null) {
+        const fullDist = Math.round(((Number(curr.odometer) || 0) - tblLastFullOdo) * 10) / 10;
+        if (fullDist > 0 && tblAccLitres > 0) {
+          const eff = (fullDist / tblAccLitres).toFixed(1);
+          intervalMap[curr.id] = `+${fullDist} km • <strong style="color: #34D399;">${eff} km/L</strong>`;
+        }
+      } else if (stepDist > 0) {
+        intervalMap[curr.id] = `+${stepDist} km (Base Full)`;
+      }
+      tblLastFullOdo = Number(curr.odometer) || 0;
+      tblAccLitres = 0;
+    } else {
+      if (tblLastFullOdo !== null) {
+        tblAccLitres += (Number(curr.litres) || 0);
+      }
+      if (stepDist > 0) {
+        intervalMap[curr.id] = `+${stepDist} km (Partial)`;
+      }
     }
   }
 
@@ -6607,11 +8112,11 @@ function renderCarFuelHistory() {
 
     return `
       <tr>
-        <td data-label="Date"><strong>${dateStr}</strong><br><span style="font-size: 0.72rem; color: #94a3b8;">${timeStr}</span></td>
+        <td data-label="Date"><strong>${dateStr}</strong>${renderRecordSyncChip(item._syncStatus, item._syncError)}<br><span style="font-size: 0.72rem; color: #94a3b8;">${timeStr}</span></td>
         <td data-label="Quantity"><strong>${item.litres} L</strong></td>
         <td data-label="Price / L">Rs. ${item.pricePerLitre || (item.totalAmount / item.litres).toFixed(1)}</td>
         <td data-label="Total Cost"><strong style="color: #F59E0B;">Rs. ${Number(item.totalAmount).toLocaleString()}</strong></td>
-        <td data-label="Odometer"><span style="font-family: monospace; font-size: 0.88rem;">${item.odometer.toLocaleString()} km</span></td>
+        <td data-label="Odometer"><span style="font-family: monospace; font-size: 0.88rem;">${Number(item.odometer || 0).toLocaleString()} km</span></td>
         <td data-label="Mileage">${intervalStr}</td>
         <td data-label="Tank">${tankBadge}</td>
         <td data-label="Action">
@@ -6637,6 +8142,7 @@ function calculateWeightedFuelAverage(vehicleId) {
   let totalIntervalCost = 0;
   let bestAvg = 0;
   let worstAvg = 999;
+  let latestIntervalEff = 0;
   let intervalsCount = 0;
 
   let currentIntervalLitres = 0;
@@ -6657,6 +8163,7 @@ function calculateWeightedFuelAverage(vehicleId) {
           totalIntervalCost += currentIntervalCost;
 
           const intervalEff = intervalDistance / currentIntervalLitres;
+          latestIntervalEff = intervalEff;
           if (intervalEff > bestAvg) bestAvg = intervalEff;
           if (intervalEff < worstAvg) worstAvg = intervalEff;
           intervalsCount++;
@@ -6677,6 +8184,7 @@ function calculateWeightedFuelAverage(vehicleId) {
     return {
       hasData: false,
       avgKmPerL: null,
+      latestAvgKmPerL: null,
       lPer100km: null,
       costPerKm: null,
       bestAvg: null,
@@ -6691,6 +8199,7 @@ function calculateWeightedFuelAverage(vehicleId) {
   return {
     hasData: true,
     avgKmPerL: avgKmPerL.toFixed(1),
+    latestAvgKmPerL: latestIntervalEff > 0 ? latestIntervalEff.toFixed(1) : avgKmPerL.toFixed(1),
     lPer100km: lPer100km.toFixed(1),
     costPerKm: costPerKm.toFixed(1),
     bestAvg: bestAvg > 0 ? bestAvg.toFixed(1) : '--',
@@ -6715,6 +8224,201 @@ function closeOdometerScanner() {
   if (modal) modal.style.display = 'none';
 }
 
+const ocrScanState = {
+  srcCanvas: null,
+  imageDataUrl: null,
+  mlKitFullParsed: null,
+  activeBox: { x: 0.25, y: 0.35, w: 0.45, h: 0.16 },
+  zoom: 1,
+  cropEditing: false
+};
+
+function renderManualOcrCropRect() {
+  const rectEl = document.getElementById('ocrManualCropRect');
+  if (!rectEl) return;
+  if (!ocrScanState.cropEditing) {
+    rectEl.style.display = 'none';
+    return;
+  }
+  const b = ocrScanState.activeBox;
+  rectEl.style.display = 'block';
+  rectEl.style.left = `${(b.x * 100).toFixed(2)}%`;
+  rectEl.style.top = `${(b.y * 100).toFixed(2)}%`;
+  rectEl.style.width = `${(b.w * 100).toFixed(2)}%`;
+  rectEl.style.height = `${(b.h * 100).toFixed(2)}%`;
+}
+
+function setOcrPreviewZoom(val) {
+  const z = Math.max(1, Math.min(3.5, Number(val) || 1));
+  ocrScanState.zoom = z;
+  const stage = document.getElementById('ocrZoomStage');
+  const label = document.getElementById('ocrZoomLabel');
+  const range = document.getElementById('ocrZoomRange');
+  if (stage) stage.style.transform = `scale(${z})`;
+  if (label) label.innerText = `${z.toFixed(1)}x`;
+  if (range && Math.abs(Number(range.value) - z) > 0.05) range.value = String(z);
+}
+
+function toggleManualOcrCropEdit() {
+  ocrScanState.cropEditing = !ocrScanState.cropEditing;
+  const btn = document.getElementById('ocrToggleCropBtn');
+  const nudge = document.getElementById('ocrCropNudgeGroup');
+  if (btn) btn.classList.toggle('active', ocrScanState.cropEditing);
+  if (nudge) nudge.style.display = ocrScanState.cropEditing ? 'flex' : 'none';
+  renderManualOcrCropRect();
+  initOcrManualCropDragHandlers();
+}
+
+function nudgeManualOcrCrop(dx, dy, dw, dh) {
+  const b = { ...ocrScanState.activeBox };
+  b.w = Math.max(0.08, Math.min(0.95, b.w + (dw || 0)));
+  b.h = Math.max(0.05, Math.min(0.75, b.h + (dh || 0)));
+  b.x = Math.max(0.0, Math.min(1 - b.w, b.x + (dx || 0)));
+  b.y = Math.max(0.0, Math.min(1 - b.h, b.y + (dy || 0)));
+  ocrScanState.activeBox = b;
+  if (!ocrScanState.cropEditing) {
+    ocrScanState.cropEditing = true;
+    const nudge = document.getElementById('ocrCropNudgeGroup');
+    const btn = document.getElementById('ocrToggleCropBtn');
+    if (nudge) nudge.style.display = 'flex';
+    if (btn) btn.classList.add('active');
+  }
+  renderManualOcrCropRect();
+}
+
+function initOcrManualCropDragHandlers() {
+  const rectEl = document.getElementById('ocrManualCropRect');
+  const stageEl = document.getElementById('ocrZoomStage');
+  if (!rectEl || !stageEl || rectEl.dataset.dragBound === '1') return;
+  rectEl.dataset.dragBound = '1';
+
+  let mode = null;
+  let startX = 0;
+  let startY = 0;
+  let startBox = null;
+
+  const onDown = (e) => {
+    const pt = e.touches ? e.touches[0] : e;
+    if (!pt) return;
+    const handle = e.target?.dataset?.handle || '';
+    mode = handle === 'nw' ? 'nw' : handle === 'se' ? 'se' : 'move';
+    startX = pt.clientX;
+    startY = pt.clientY;
+    startBox = { ...ocrScanState.activeBox };
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const onMove = (e) => {
+    if (!mode || !startBox) return;
+    const pt = e.touches ? e.touches[0] : e;
+    const sr = stageEl.getBoundingClientRect();
+    if (!pt || !sr.width || !sr.height) return;
+    const dx = (pt.clientX - startX) / sr.width;
+    const dy = (pt.clientY - startY) / sr.height;
+
+    const nb = { ...startBox };
+    if (mode === 'move') {
+      nb.x = Math.max(0, Math.min(1 - nb.w, startBox.x + dx));
+      nb.y = Math.max(0, Math.min(1 - nb.h, startBox.y + dy));
+    } else if (mode === 'se') {
+      nb.w = Math.max(0.08, Math.min(1 - nb.x, startBox.w + dx));
+      nb.h = Math.max(0.05, Math.min(1 - nb.y, startBox.h + dy));
+    } else if (mode === 'nw') {
+      const maxX = startBox.x + startBox.w - 0.08;
+      const maxY = startBox.y + startBox.h - 0.05;
+      nb.x = Math.max(0, Math.min(maxX, startBox.x + dx));
+      nb.y = Math.max(0, Math.min(maxY, startBox.y + dy));
+      nb.w = startBox.x + startBox.w - nb.x;
+      nb.h = startBox.y + startBox.h - nb.y;
+    }
+    ocrScanState.activeBox = nb;
+    renderManualOcrCropRect();
+    e.preventDefault();
+  };
+
+  const onUp = () => {
+    mode = null;
+    startBox = null;
+  };
+
+  rectEl.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  rectEl.addEventListener('touchstart', onDown, { passive: false });
+  window.addEventListener('touchmove', onMove, { passive: false });
+  window.addEventListener('touchend', onUp);
+}
+
+async function rescanManualOcrCrop() {
+  if (!ocrScanState.srcCanvas && ocrScanState.imageDataUrl) {
+    const analysis = await analyzeAndPreprocessOdometerImage(ocrScanState.imageDataUrl);
+    ocrScanState.srcCanvas = analysis.srcCanvas;
+  }
+  if (!ocrScanState.srcCanvas) {
+    showToast("Capture or choose a photo first before re-scanning.", "warning");
+    return;
+  }
+  const worker = await getOcrDigitWorker();
+  if (!worker) {
+    showToast("OCR engine unavailable.", "warning");
+    return;
+  }
+  const statusBar = document.getElementById('ocrStatusBar');
+  const statusText = document.getElementById('ocrStatusText');
+  const scanLine = document.getElementById('ocrScanLine');
+  if (statusBar) statusBar.style.display = 'flex';
+  if (scanLine) scanLine.style.display = 'block';
+  if (statusText) statusText.innerText = "Scanning selected crop window...";
+
+  try {
+    const W = ocrScanState.srcCanvas.width;
+    const H = ocrScanState.srcCanvas.height;
+    const b = ocrScanState.activeBox;
+    const box = {
+      x: Math.max(0, Math.round(b.x * W)),
+      y: Math.max(0, Math.round(b.y * H)),
+      w: Math.max(24, Math.round(b.w * W)),
+      h: Math.max(18, Math.round(b.h * H))
+    };
+    const sr = await recognizeDigitCropDualEngine(worker, ocrScanState.srcCanvas, box, true);
+    const sel = buildOdometerCandidates(sr, ocrScanState.mlKitFullParsed);
+    if (statusBar) statusBar.style.display = 'none';
+    if (scanLine) scanLine.style.display = 'none';
+
+    if (sel) {
+      setOcrConfirmHeader(
+        sel.uncertainFraction ? 'fa-solid fa-circle-check text-emerald' : 'fa-solid fa-circle-check text-emerald',
+        sel.uncertainFraction
+          ? `Manual Crop (${Math.round(sel.confidence)}% match — verify tenths)`
+          : `Manual Crop Match (${Math.round(sel.confidence)}%)`
+      );
+      renderOcrCandidatesAndPreview(
+        sel,
+        sel.rawLabel,
+        sr.cropPreviewUrl,
+        sel.uncertainFraction ? 'Verify the tenths digit in the zoomed crop preview below.' : null,
+        sr.fracPreviewUrl || null
+      );
+      showToast(`Crop scanned: ${formatOdometerDisplay(sel.primaryValue)} km`, "success");
+    } else {
+      setOcrConfirmHeader('fa-solid fa-triangle-exclamation text-amber', 'Digits Not Clear in Crop');
+      renderOcrCandidatesAndPreview(
+        null,
+        sr.unsplitRaw || '',
+        sr.cropPreviewUrl,
+        "Adjust the crop box closer around the odometer numbers and tap Re-Scan Crop, or type manually.",
+        sr.fracPreviewUrl || null
+      );
+      showToast("No digits found in crop — adjust box or enter manually.", "warning");
+    }
+  } catch (e) {
+    if (statusBar) statusBar.style.display = 'none';
+    if (scanLine) scanLine.style.display = 'none';
+    showToast("Crop scan failed: " + (e?.message || 'error'), "warning");
+  }
+}
+
 function resetOdometerOcrUI(clearImage = true) {
   const placeholder = document.getElementById('ocrPlaceholder');
   const previewContainer = document.getElementById('ocrPreviewContainer');
@@ -6725,12 +8429,18 @@ function resetOdometerOcrUI(clearImage = true) {
   const lowerWarning = document.getElementById('ocrWarningLowerReading');
   const cropWrap = document.getElementById('ocrCropPreviewWrap');
   const cropImg = document.getElementById('ocrCropPreviewImg');
+  const fracWrap = document.getElementById('ocrFracThumbWrap');
+  const fracImg = document.getElementById('ocrFracPreviewImg');
   const rawBadge = document.getElementById('ocrRawDigitsBadge');
   const candidatesBar = document.getElementById('ocrCandidatesBar');
   const previewImg = document.getElementById('ocrPreviewImg');
   const camInput = document.getElementById('odometerCameraInput');
   const galInput = document.getElementById('odometerGalleryInput');
   const confirmedInput = document.getElementById('ocrConfirmedValue');
+  const prevReadEl = document.getElementById('ocrPrevReadingVal');
+  const deltaEl = document.getElementById('ocrDistanceDeltaVal');
+  const nudgeGroup = document.getElementById('ocrCropNudgeGroup');
+  const toggleBtn = document.getElementById('ocrToggleCropBtn');
 
   if (statusBar) statusBar.style.display = 'none';
   if (scanLine) scanLine.style.display = 'none';
@@ -6739,13 +8449,26 @@ function resetOdometerOcrUI(clearImage = true) {
   if (lowerWarning) lowerWarning.style.display = 'none';
   if (cropWrap) cropWrap.style.display = 'none';
   if (cropImg) cropImg.src = '';
+  if (fracWrap) fracWrap.style.display = 'none';
+  if (fracImg) fracImg.src = '';
   if (rawBadge) rawBadge.innerText = '';
+  if (prevReadEl) prevReadEl.innerText = '-- km';
+  if (deltaEl) deltaEl.innerText = '--';
   if (candidatesBar) {
     candidatesBar.style.display = 'none';
     candidatesBar.innerHTML = '';
   }
 
+  ocrScanState.cropEditing = false;
+  if (nudgeGroup) nudgeGroup.style.display = 'none';
+  if (toggleBtn) toggleBtn.classList.remove('active');
+  renderManualOcrCropRect();
+  setOcrPreviewZoom(1);
+
   if (clearImage) {
+    ocrScanState.srcCanvas = null;
+    ocrScanState.imageDataUrl = null;
+    ocrScanState.mlKitFullParsed = null;
     if (placeholder) placeholder.style.display = 'block';
     if (previewContainer) previewContainer.style.display = 'none';
     if (previewImg) previewImg.src = '';
@@ -7015,18 +8738,29 @@ function analyzeAndPreprocessOdometerImage(imageDataUrl) {
 
         let varSum = 0;
         let edgeSum = 0;
+        let glareCount = 0;
+        let roiPixels = 0;
+        const yMinR = Math.floor(h * 0.20), yMaxR = Math.floor(h * 0.80);
+        const xMinR = Math.floor(w * 0.15), xMaxR = Math.floor(w * 0.85);
         for (let y = 0; y < h; y++) {
           for (let x = 0; x < w; x++) {
             const idx = y * w + x;
-            const d = gray[idx] - mean;
+            const lum = gray[idx];
+            const d = lum - mean;
             varSum += d * d;
             if (x > 0 && y > 0) {
-              edgeSum += Math.abs(gray[idx] - gray[idx - 1]) + Math.abs(gray[idx] - gray[idx - w]);
+              edgeSum += Math.abs(lum - gray[idx - 1]) + Math.abs(lum - gray[idx - w]);
+            }
+            if (y >= yMinR && y < yMaxR && x >= xMinR && x < xMaxR) {
+              roiPixels++;
+              if (lum >= 246) glareCount++;
             }
           }
         }
         const stdDev = Math.sqrt(varSum / (w * h));
         const avgEdge = edgeSum / Math.max(1, (w - 1) * (h - 1));
+        const glareRatio = glareCount / Math.max(1, roiPixels);
+        const hasGlare = glareRatio > 0.14 && stdDev > 30 && mean < 245;
 
         const isTooDark = mean < 15 && stdDev < 12;
         const isTooBright = mean > 246 && stdDev < 10;
@@ -7058,6 +8792,8 @@ function analyzeAndPreprocessOdometerImage(imageDataUrl) {
           isTooDark,
           isTooBright,
           isVeryBlurry,
+          hasGlare,
+          glarePct: Math.round(glareRatio * 100),
           mean: Math.round(mean),
           stdDev: Math.round(stdDev * 10) / 10,
           avgEdge: Math.round(avgEdge * 10) / 10
@@ -7336,7 +9072,10 @@ function cropAndAnalyzeStripCV(fullCanvas, box) {
 
   let mainC = null;
   let fracC = null;
+  let fracHiC = null;
+  let fracPreviewUrl = null;
   let fracWhiteCore = false;
+  let fracSolidRed = false;
   if (fractionalDetected && splitX) {
     const mw = Math.max(28, splitX - sideTrim - Math.round(scale * 0.8));
     mainC = document.createElement('canvas');
@@ -7344,40 +9083,65 @@ function cropAndAnalyzeStripCV(fullCanvas, box) {
     mainC.height = stripH;
     mainC.getContext('2d').drawImage(uc, sideTrim, yTop, mw, stripH, 0, 0, mw, stripH);
 
-    const fx0 = Math.min(UW - 12, splitX + Math.round(scale * 0.8));
+    const fx0 = Math.min(UW - 12, splitX + Math.round(scale * 0.6));
     const fw = Math.max(12, UW - fx0 - sideTrim);
     fracC = document.createElement('canvas');
     fracC.width = fw;
     fracC.height = stripH;
     fracC.getContext('2d').drawImage(uc, fx0, yTop, fw, stripH, 0, 0, fw, stripH);
 
-    const fpx = fracC.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, fw, stripH).data;
+    // Build dedicated high-resolution crop straight from fullCanvas for accurate tenths recognition
+    const srcFx = box.x + (fx0 / UW) * box.w;
+    const srcFy = box.y + (yTop / UH) * box.h;
+    const srcFw = Math.max(8, (fw / UW) * box.w);
+    const srcFh = Math.max(8, (stripH / UH) * box.h);
+    const hiH = Math.max(168, Math.round(stripH * 1.8));
+    const hiW = Math.max(116, Math.round(hiH * (srcFw / srcFh)));
+    fracHiC = document.createElement('canvas');
+    fracHiC.width = hiW;
+    fracHiC.height = hiH;
+    const fhCtx = fracHiC.getContext('2d', { willReadFrequently: true });
+    fhCtx.imageSmoothingEnabled = true;
+    fhCtx.imageSmoothingQuality = 'high';
+    fhCtx.drawImage(fullCanvas, srcFx, srcFy, srcFw, srcFh, 0, 0, hiW, hiH);
+    fracPreviewUrl = fracHiC.toDataURL('image/png');
+
+    // Classify solid crimson drum (white digits on red barrel) vs white/cream drum with red border
+    const fpx = fhCtx.getImageData(0, 0, hiW, hiH).data;
     const fLums = [];
     const fReds = [];
-    for (let y = Math.floor(stripH * 0.15); y < Math.floor(stripH * 0.70); y++) {
-      for (let x = Math.floor(fw * 0.25); x < Math.floor(fw * 0.75); x++) {
-        const i = (y * fw + x) * 4;
+    let redPixelCount = 0;
+    let totalSampled = 0;
+    for (let y = Math.floor(hiH * 0.14); y < Math.floor(hiH * 0.80); y++) {
+      for (let x = Math.floor(hiW * 0.20); x < Math.floor(hiW * 0.80); x++) {
+        const i = (y * hiW + x) * 4;
         const r = fpx[i], g = fpx[i + 1], b = fpx[i + 2];
+        const redScore = r - 0.5 * (g + b);
         fLums.push(0.299 * r + 0.587 * g + 0.114 * b);
-        fReds.push(r - 0.5 * (g + b));
+        fReds.push(redScore);
+        totalSampled++;
+        if (redScore > 48 && r > 105) redPixelCount++;
       }
     }
     fLums.sort((a, b) => a - b);
     fReds.sort((a, b) => a - b);
-    const fP50Lum = fLums[Math.floor(fLums.length * 0.50)] || 0;
     const fP85Lum = fLums[Math.floor(fLums.length * 0.85)] || 0;
+    const fP25Red = fReds[Math.floor(fReds.length * 0.25)] || 0;
     const fP50Red = fReds[Math.floor(fReds.length * 0.50)] || 0;
-    var fracSolidRed = (fP50Red > 65 && fP50Lum < 145);
-    fracWhiteCore = !fracSolidRed && fP85Lum > 170;
+    const solidRedRatio = redPixelCount / Math.max(1, totalSampled);
+    fracSolidRed = (solidRedRatio > 0.28 && fP50Red > 45) || (fP25Red > 40 && fP50Red > 65);
+    fracWhiteCore = !fracSolidRed && fP85Lum > 165;
   }
 
   return {
     fullTrimC,
     mainC,
     fracC,
+    fracHiC,
+    fracPreviewUrl,
     fractionalDetected,
     fracWhiteCore,
-    fracSolidRed: Boolean(typeof fracSolidRed !== 'undefined' && fracSolidRed),
+    fracSolidRed,
     leftBgLum: Math.round(leftBg.medLum)
   };
 }
@@ -7391,7 +9155,9 @@ function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
     forceInvert = null,
     trimEdgeFrac = 0.0,
     trimYFrac = 0.0,
-    channelMode = 'lum'
+    channelMode = 'lum',
+    threshMethod = 'stretch',
+    threshBias = 0.0
   } = opts;
 
   const W0 = srcCanvas.width;
@@ -7410,9 +9176,14 @@ function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
   const gray = new Float32Array(W * H);
   for (let i = 0, p = 0; i < px.length; i += 4, p++) {
     const r = px[i], g = px[i + 1], b = px[i + 2];
-    gray[p] = channelMode === 'gb'
-      ? (0.60 * g + 0.40 * b)
-      : (0.299 * r + 0.587 * g + 0.114 * b);
+    if (channelMode === 'rbDiff') {
+      // Suppress red drum body strongly while keeping white/silver/cream digit pixels bright
+      gray[p] = Math.max(0, Math.min(255, (0.70 * g + 0.55 * b - 0.32 * r) * 1.35));
+    } else if (channelMode === 'gb') {
+      gray[p] = 0.60 * g + 0.40 * b;
+    } else {
+      gray[p] = 0.299 * r + 0.587 * g + 0.114 * b;
+    }
   }
 
   const centerVals = [];
@@ -7426,6 +9197,34 @@ function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
   const p10 = centerVals[Math.floor(centerVals.length * 0.08)] || 0;
   const p90 = centerVals[Math.floor(centerVals.length * 0.92)] || 255;
   const darkBg = forceInvert !== null ? forceInvert : ((bgMedian - p10) < (p90 - bgMedian));
+
+  // Optional Otsu threshold calculation over 256 histogram bins
+  let otsuNorm = 0.48;
+  if (threshMethod === 'otsu') {
+    const hist = new Int32Array(256);
+    for (let p = 0; p < gray.length; p++) hist[Math.max(0, Math.min(255, Math.round(gray[p])))]++;
+    const total = gray.length;
+    let sumAll = 0;
+    for (let t = 0; t < 256; t++) sumAll += t * hist[t];
+    let sumB = 0, wB = 0, maxVar = -1, bestT = 128;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t];
+      if (wB === 0) continue;
+      const wF = total - wB;
+      if (wF === 0) break;
+      sumB += t * hist[t];
+      const mB = sumB / wB;
+      const mF = (sumAll - sumB) / wF;
+      const varBetween = wB * wF * (mB - mF) * (mB - mF);
+      if (varBetween > maxVar) {
+        maxVar = varBetween;
+        bestT = t;
+      }
+    }
+    const rangeO = Math.max(25, p90 - p10);
+    const bestNormRaw = Math.max(0.15, Math.min(0.85, (bestT - p10) / rangeO));
+    otsuNorm = darkBg ? bestNormRaw : (1 - bestNormRaw);
+  }
 
   const rng = Math.max(25, p90 - p10);
   const pad = 26;
@@ -7443,13 +9242,19 @@ function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
     if (v < 0) v = 0;
     else if (v > 1) v = 1;
     const fg = darkBg ? v : (1 - v);
-    const ink = fg > 0.55 ? 0 : (fg < 0.35 ? 255 : Math.round((1 - (fg - 0.35) / 0.20) * 255));
+    let ink;
+    if (threshMethod === 'otsu') {
+      ink = fg >= (otsuNorm + threshBias) ? 0 : 255;
+    } else {
+      const lo = Math.max(0.10, 0.35 + threshBias);
+      const hi = Math.min(0.90, 0.55 + threshBias);
+      ink = fg > hi ? 0 : (fg < lo ? 255 : Math.round((1 - (fg - lo) / Math.max(0.05, hi - lo)) * 255));
+    }
     d[i] = d[i + 1] = d[i + 2] = ink;
     d[i + 3] = 255;
   }
 
   // Erase ONLY full-height vertical housing bezel lines touching both top & bottom edges
-  // so curved digits like '0' or '8' near the left/right border are never clipped.
   const edgeSpan = Math.min(Math.round(W * 0.08), 16);
   const eraseVerticalEdge = (fromLeft) => {
     let sawCleanGap = false;
@@ -7460,7 +9265,7 @@ function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
         if (d[(y * W + x) * 4] < 145) darkCount++;
       }
       const touchesTopAndBottom = d[x * 4] < 145 && d[((H - 1) * W + x) * 4] < 145;
-      if (touchesTopAndBottom && (darkCount / H) >= 0.92 && !sawCleanGap) {
+      if (touchesTopAndBottom && (darkCount / H) >= 0.90 && !sawCleanGap) {
         for (let y = 0; y < H; y++) {
           const i = (y * W + x) * 4;
           d[i] = d[i + 1] = d[i + 2] = 255;
@@ -7475,6 +9280,144 @@ function prepareBinaryDigitStripCV(srcCanvas, opts = {}) {
 
   octx.putImageData(oid, pad, pad);
   return { canvas: outC, darkBg };
+}
+
+let cachedDigitTemplates16x24 = null;
+function getMechanicalDigitTemplates16x24() {
+  if (cachedDigitTemplates16x24) return cachedDigitTemplates16x24;
+  const TW = 16, TH = 24;
+  const templates = [];
+  const fonts = ['bold 34px Arial, Helvetica, sans-serif', 'bold 34px "Segoe UI", Tahoma, sans-serif', '600 34px Consolas, monospace'];
+  const c = document.createElement('canvas');
+  c.width = 48;
+  c.height = 56;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+
+  for (let digit = 0; digit <= 9; digit++) {
+    const ch = String(digit);
+    const vecs = [];
+    for (const font of fonts) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = '#000000';
+      ctx.font = font;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ch, 24, 28);
+      const vec = normalizeGlyphTo16x24(c, TW, TH);
+      if (vec) vecs.push(vec);
+    }
+    templates.push({ digit: ch, vecs });
+  }
+  cachedDigitTemplates16x24 = templates;
+  return templates;
+}
+
+function normalizeGlyphTo16x24(canvas, TW = 16, TH = 24) {
+  const W = canvas.width, H = canvas.height;
+  const d = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  // Find tight foreground ink box (ink < 140)
+  let minX = W, minY = H, maxX = -1, maxY = -1, inkCount = 0;
+  for (let y = 2; y < H - 2; y++) {
+    for (let x = 2; x < W - 2; x++) {
+      if (d[(y * W + x) * 4] < 140) {
+        inkCount++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX <= minX || maxY <= minY) return null;
+  const bw = maxX - minX + 1, bh = maxY - minY + 1;
+  if (bw < 3 || bh < 6 || (bh / bw) > 6.5) return null;
+  const density = inkCount / (bw * bh);
+  if (density < 0.08 || density > 0.90) return null;
+
+  const normC = document.createElement('canvas');
+  normC.width = TW;
+  normC.height = TH;
+  const nctx = normC.getContext('2d', { willReadFrequently: true });
+  nctx.fillStyle = '#ffffff';
+  nctx.fillRect(0, 0, TW, TH);
+  nctx.imageSmoothingEnabled = true;
+  nctx.drawImage(canvas, minX, minY, bw, bh, 0, 0, TW, TH);
+
+  const nd = nctx.getImageData(0, 0, TW, TH).data;
+  const vec = new Float32Array(TW * TH);
+  let mean = 0;
+  for (let i = 0; i < TW * TH; i++) {
+    vec[i] = (255 - nd[i * 4]) / 255; // 1.0 = ink, 0.0 = bg
+    mean += vec[i];
+  }
+  mean /= (TW * TH);
+  let normSq = 0;
+  for (let i = 0; i < TW * TH; i++) {
+    const z = vec[i] - mean;
+    normSq += z * z;
+  }
+  const std = Math.sqrt(normSq);
+  if (std < 1e-4) return null;
+
+  // Compute topological quadrant / symmetry cues (great for 0 vs 6 vs 8 vs 9)
+  let upperLeft = 0, upperRight = 0, lowerLeft = 0, lowerRight = 0, centerMid = 0;
+  for (let y = 0; y < TH; y++) {
+    for (let x = 0; x < TW; x++) {
+      const v = vec[y * TW + x];
+      if (y < 10 && x < 7) upperLeft += v;
+      if (y >= 4 && y < 11 && x >= 9) upperRight += v;
+      if (y >= 13 && x < 7) lowerLeft += v;
+      if (y >= 13 && x >= 9) lowerRight += v;
+      if (y >= 10 && y <= 14 && x >= 4 && x <= 11) centerMid += v;
+    }
+  }
+  return {
+    vec,
+    mean,
+    std,
+    upperRightAvg: upperRight / 49,
+    upperLeftAvg: upperLeft / 70,
+    centerMidAvg: centerMid / 40,
+    lowerLeftAvg: lowerLeft / 77,
+    lowerRightAvg: lowerRight / 77
+  };
+}
+
+function scoreMechanicalDigitTemplates(binCanvas) {
+  const glyph = normalizeGlyphTo16x24(binCanvas, 16, 24);
+  if (!glyph) return [];
+  const templates = getMechanicalDigitTemplates16x24();
+  const scores = [];
+
+  for (const t of templates) {
+    let bestNcc = -1;
+    for (const tv of t.vecs) {
+      let dot = 0;
+      for (let i = 0; i < 384; i++) {
+        dot += (glyph.vec[i] - glyph.mean) * (tv.vec[i] - tv.mean);
+      }
+      const ncc = dot / (glyph.std * tv.std);
+      if (ncc > bestNcc) bestNcc = ncc;
+    }
+    let adj = Math.max(0, bestNcc * 100);
+    // Topological tiebreakers:
+    // '6' has weaker upper-right vertical wall and a strong mid-bar compared to '0'
+    if (t.digit === '6') {
+      if (glyph.upperRightAvg < 0.28 && glyph.centerMidAvg > 0.25) adj += 8;
+      if (glyph.upperRightAvg > 0.55) adj -= 8;
+    } else if (t.digit === '0') {
+      if (glyph.centerMidAvg < 0.14 && glyph.upperRightAvg > 0.32) adj += 7;
+      if (glyph.centerMidAvg > 0.34) adj -= 10;
+    } else if (t.digit === '8') {
+      if (glyph.centerMidAvg > 0.32 && glyph.upperRightAvg > 0.28) adj += 6;
+    } else if (t.digit === '9') {
+      if (glyph.lowerLeftAvg < 0.26 && glyph.centerMidAvg > 0.25) adj += 7;
+    }
+    scores.push({ digit: t.digit, conf: Math.max(0, Math.min(99, Math.round(adj))), ncc: Math.round(bestNcc * 100) / 100 });
+  }
+  scores.sort((a, b) => b.conf - a.conf);
+  return scores.slice(0, 3);
 }
 
 async function recognizeDigitCropDualEngine(worker, srcCanvas, box, tryMlKit = false) {
@@ -7520,34 +9463,85 @@ async function recognizeDigitCropDualEngine(worker, srcCanvas, box, tryMlKit = f
     splitMain = (rMain.data.text || '').trim().replace(/[^0-9]/g, '');
     splitMainConf = Number(rMain.data.confidence || 0);
 
-    if (sp.fracC) {
+    const fracSrc = sp.fracHiC || sp.fracC;
+    if (fracSrc) {
       await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '10' });
       const variants = sp.fracSolidRed
         ? [
-          prepareBinaryDigitStripCV(sp.fracC, { forceInvert: true, trimEdgeFrac: 0.08, trimYFrac: 0.04, channelMode: 'gb' }),
-          prepareBinaryDigitStripCV(sp.fracC, { forceInvert: true, trimEdgeFrac: 0.12, trimYFrac: 0.06, channelMode: 'gb' })
+          { tag: 'rbDiff_otsu', bin: prepareBinaryDigitStripCV(fracSrc, { forceInvert: true, trimEdgeFrac: 0.08, trimYFrac: 0.04, channelMode: 'rbDiff', threshMethod: 'otsu' }) },
+          { tag: 'rbDiff_12', bin: prepareBinaryDigitStripCV(fracSrc, { forceInvert: true, trimEdgeFrac: 0.12, trimYFrac: 0.06, channelMode: 'rbDiff' }) },
+          { tag: 'gb_08', bin: prepareBinaryDigitStripCV(fracSrc, { forceInvert: true, trimEdgeFrac: 0.08, trimYFrac: 0.04, channelMode: 'gb' }) },
+          { tag: 'gb_otsu', bin: prepareBinaryDigitStripCV(fracSrc, { forceInvert: true, trimEdgeFrac: 0.12, trimYFrac: 0.05, channelMode: 'gb', threshMethod: 'otsu' }) }
         ]
         : sp.fracWhiteCore
           ? [
-            prepareBinaryDigitStripCV(sp.fracC, { forceInvert: false, trimEdgeFrac: 0.16, trimYFrac: 0.06 }),
-            prepareBinaryDigitStripCV(sp.fracC, { forceInvert: false, trimEdgeFrac: 0.18, trimYFrac: 0.06 })
+            { tag: 'white_15', bin: prepareBinaryDigitStripCV(fracSrc, { forceInvert: false, trimEdgeFrac: 0.15, trimYFrac: 0.05 }) },
+            { tag: 'white_18', bin: prepareBinaryDigitStripCV(fracSrc, { forceInvert: false, trimEdgeFrac: 0.18, trimYFrac: 0.06 }) },
+            { tag: 'white_otsu', bin: prepareBinaryDigitStripCV(fracSrc, { forceInvert: false, trimEdgeFrac: 0.14, trimYFrac: 0.05, threshMethod: 'otsu' }) }
           ]
           : [
-            prepareBinaryDigitStripCV(sp.fracC, { forceInvert: false, trimEdgeFrac: 0.08, trimYFrac: 0.04 }),
-            prepareBinaryDigitStripCV(sp.fracC, { forceInvert: true, trimEdgeFrac: 0.08, trimYFrac: 0.04 })
+            { tag: 'neu_norm', bin: prepareBinaryDigitStripCV(fracSrc, { forceInvert: false, trimEdgeFrac: 0.08, trimYFrac: 0.04 }) },
+            { tag: 'neu_inv', bin: prepareBinaryDigitStripCV(fracSrc, { forceInvert: true, trimEdgeFrac: 0.08, trimYFrac: 0.04 }) },
+            { tag: 'neu_otsu', bin: prepareBinaryDigitStripCV(fracSrc, { forceInvert: false, trimEdgeFrac: 0.10, trimYFrac: 0.05, threshMethod: 'otsu' }) }
           ];
 
-      const seenFrac = new Map();
+      // Multi-engine weighted scoring across Tesseract PSM-10 & 16x24 Mechanical Template Matcher
+      const digitScores = new Map();
+      const bumpDigit = (d, weight, sourceTag, rawConf) => {
+        if (!/^\d$/.test(d)) return;
+        const cur = digitScores.get(d) || { digit: d, score: 0, tessConf: 0, tplConf: 0, mlkHit: false, hits: 0 };
+        cur.score += weight;
+        if (sourceTag === 'tess') cur.tessConf = Math.max(cur.tessConf, rawConf);
+        if (sourceTag === 'tpl') cur.tplConf = Math.max(cur.tplConf, rawConf);
+        if (sourceTag === 'mlk') cur.mlkHit = true;
+        cur.hits++;
+        digitScores.set(d, cur);
+      };
+
       for (const v of variants) {
-        const rf = await worker.recognize(v.canvas.toDataURL('image/png'));
+        const rf = await worker.recognize(v.bin.canvas.toDataURL('image/png'));
         const digit = (rf.data.text || '').trim().replace(/[^0-9]/g, '');
         const conf = Number(rf.data.confidence || 0);
         if (/^\d$/.test(digit)) {
-          const prev = seenFrac.get(digit);
-          if (!prev || conf > prev.conf) seenFrac.set(digit, { digit, conf });
+          bumpDigit(digit, conf * 0.55 + 12, 'tess', conf);
+        }
+        const tplList = scoreMechanicalDigitTemplates(v.bin.canvas);
+        if (tplList[0] && tplList[0].conf >= 42) {
+          bumpDigit(tplList[0].digit, tplList[0].conf * 0.45 + 8, 'tpl', tplList[0].conf);
+          if (tplList[1] && tplList[1].conf >= 42 && (tplList[0].conf - tplList[1].conf) < 12) {
+            bumpDigit(tplList[1].digit, tplList[1].conf * 0.25, 'tpl', tplList[1].conf);
+          }
         }
       }
-      seenFrac.forEach(item => fracCandidates.push(item));
+
+      // Optional native Google ML Kit cross-check on padded high-res fractional drum when available
+      if (tryMlKit) {
+        const mlkFracC = document.createElement('canvas');
+        mlkFracC.width = fracSrc.width + 80;
+        mlkFracC.height = fracSrc.height + 80;
+        const mfc = mlkFracC.getContext('2d');
+        mfc.fillStyle = sp.fracSolidRed ? '#7f1d1d' : '#ffffff';
+        mfc.fillRect(0, 0, mlkFracC.width, mlkFracC.height);
+        mfc.drawImage(fracSrc, 40, 40);
+        const mlkFracRes = await runNativeMLKitOCR(mlkFracC.toDataURL('image/png'), 2500);
+        if (mlkFracRes.ok && mlkFracRes.text) {
+          const mf = mlkFracRes.text.trim().replace(/[^0-9]/g, '');
+          if (/^\d$/.test(mf)) bumpDigit(mf, 38, 'mlk', 80);
+        }
+      }
+
+      const maxPossible = Math.max(1, variants.length * 68);
+      digitScores.forEach(item => {
+        const agreementBonus = (item.tessConf >= 45 && item.tplConf >= 45) || item.mlkHit ? 14 : 0;
+        const normConf = Math.min(99, Math.round((item.score / maxPossible) * 95 + agreementBonus));
+        fracCandidates.push({
+          digit: item.digit,
+          conf: normConf,
+          tessConf: Math.round(item.tessConf),
+          tplConf: Math.round(item.tplConf),
+          mlkHit: item.mlkHit
+        });
+      });
       fracCandidates.sort((a, b) => b.conf - a.conf);
     }
   }
@@ -7555,7 +9549,9 @@ async function recognizeDigitCropDualEngine(worker, srcCanvas, box, tryMlKit = f
   return {
     box,
     cropPreviewUrl: sp.fullTrimC.toDataURL('image/png'),
+    fracPreviewUrl: sp.fracPreviewUrl || null,
     fractionalDetected: sp.fractionalDetected,
+    fracSolidRed: sp.fracSolidRed,
     unsplitRaw,
     unsplitConf,
     splitMain,
@@ -7593,19 +9589,40 @@ function buildOdometerCandidates(stripRes, mlKitFullParsed = null) {
     const effectiveMainConf = mlkAgreed ? Math.max(stripRes.splitMainConf, 88) : stripRes.splitMainConf;
 
     if (fracBest) {
+      const margin = fracSecond ? (fracBest.conf - fracSecond.conf) : fracBest.conf;
+      const dualAgree = (fracBest.tessConf >= 45 && fracBest.tplConf >= 45) || fracBest.mlkHit;
+      const fracReliable = fracBest.conf >= 50 || (dualAgree && margin >= 8);
+      const isUncertain = !fracReliable || (Boolean(fracSecond) && margin < 12 && !dualAgree);
+
       rawLabel += ` + .${fracBest.digit} (Mechanical)`;
-      pushCand(`${mainInt}.${fracBest.digit}`, `${formatOdometerDisplay(Number(`${mainInt}.${fracBest.digit}`))} km`, `Decimal (${stripRes.splitMain}.${fracBest.digit})`);
-      if (fracSecond && fracSecond.conf >= 45 && (fracBest.conf - fracSecond.conf) < 28) {
-        pushCand(`${mainInt}.${fracSecond.digit}`, `${formatOdometerDisplay(Number(`${mainInt}.${fracSecond.digit}`))} km`, `Alt Decimal (.${fracSecond.digit})`);
+      if (fracReliable) {
+        pushCand(`${mainInt}.${fracBest.digit}`, `${formatOdometerDisplay(Number(`${mainInt}.${fracBest.digit}`))} km`, `Decimal (${stripRes.splitMain}.${fracBest.digit})`);
+        if (fracSecond && fracSecond.conf >= 35 && margin < 25) {
+          pushCand(`${mainInt}.${fracSecond.digit}`, `${formatOdometerDisplay(Number(`${mainInt}.${fracSecond.digit}`))} km`, `Alt Decimal (.${fracSecond.digit})`);
+        }
+        pushCand(mainInt, `${formatOdometerDisplay(mainInt)} km`, `Whole (${stripRes.splitMain})`);
+        return {
+          primaryValue: Number(`${mainInt}.${fracBest.digit}`),
+          confidence: effectiveMainConf,
+          uncertainFraction: isUncertain,
+          rawLabel,
+          candidates
+        };
+      } else {
+        // Low confidence on tenths drum: NEVER guess/force unverified decimal as primary; leave whole km confirmed and show decimal candidates
+        pushCand(mainInt, `${formatOdometerDisplay(mainInt)} km`, `Whole Confirmed (${stripRes.splitMain})`);
+        pushCand(`${mainInt}.${fracBest.digit}`, `${formatOdometerDisplay(Number(`${mainInt}.${fracBest.digit}`))} km`, `Candidate (.${fracBest.digit})`);
+        if (fracSecond) {
+          pushCand(`${mainInt}.${fracSecond.digit}`, `${formatOdometerDisplay(Number(`${mainInt}.${fracSecond.digit}`))} km`, `Alt (.${fracSecond.digit})`);
+        }
+        return {
+          primaryValue: mainInt,
+          confidence: effectiveMainConf,
+          uncertainFraction: true,
+          rawLabel: `${rawLabel} [Low Conf Tenths]`,
+          candidates
+        };
       }
-      pushCand(mainInt, `${formatOdometerDisplay(mainInt)} km`, `Whole (${stripRes.splitMain})`);
-      return {
-        primaryValue: Number(`${mainInt}.${fracBest.digit}`),
-        confidence: effectiveMainConf,
-        uncertainFraction: fracBest.conf < 96 || Boolean(fracSecond),
-        rawLabel,
-        candidates
-      };
     }
 
     pushCand(mainInt, `${formatOdometerDisplay(mainInt)} km`, `Whole (${stripRes.splitMain})`);
@@ -7664,10 +9681,12 @@ function buildOdometerCandidates(stripRes, mlKitFullParsed = null) {
   return null;
 }
 
-function renderOcrCandidatesAndPreview(selection, rawLabel, cropPreviewUrl, qualityNote) {
+function renderOcrCandidatesAndPreview(selection, rawLabel, cropPreviewUrl, qualityNote, fracPreviewUrl = null) {
   const confirmBox = document.getElementById('ocrConfirmationBox');
   const cropWrap = document.getElementById('ocrCropPreviewWrap');
   const cropImg = document.getElementById('ocrCropPreviewImg');
+  const fracWrap = document.getElementById('ocrFracThumbWrap');
+  const fracImg = document.getElementById('ocrFracPreviewImg');
   const rawBadge = document.getElementById('ocrRawDigitsBadge');
   const candidatesBar = document.getElementById('ocrCandidatesBar');
   const confirmedInput = document.getElementById('ocrConfirmedValue');
@@ -7680,8 +9699,16 @@ function renderOcrCandidatesAndPreview(selection, rawLabel, cropPreviewUrl, qual
     cropWrap.style.display = 'block';
     if (cropImg) cropImg.src = cropPreviewUrl;
     if (rawBadge) rawBadge.innerText = rawLabel || '';
+    if (fracWrap && fracPreviewUrl) {
+      fracWrap.style.display = 'flex';
+      if (fracImg) fracImg.src = fracPreviewUrl;
+    } else if (fracWrap) {
+      fracWrap.style.display = 'none';
+      if (fracImg) fracImg.src = '';
+    }
   } else if (cropWrap) {
     cropWrap.style.display = 'none';
+    if (fracWrap) fracWrap.style.display = 'none';
   }
 
   const activeVal = selection ? selection.primaryValue : null;
@@ -7733,8 +9760,33 @@ function renderOcrCandidatesAndPreview(selection, rawLabel, cropPreviewUrl, qual
 function updateOdometerLowerWarning(val) {
   const warningLower = document.getElementById('ocrWarningLowerReading');
   const warningLowerText = document.getElementById('ocrWarningLowerText');
+  const prevEl = document.getElementById('ocrPrevReadingVal');
+  const deltaEl = document.getElementById('ocrDistanceDeltaVal');
   const latestOdo = getLatestVehicleOdometer(activeVehicleId);
   const numVal = parseOdometerInputValue(val);
+
+  if (prevEl) {
+    prevEl.innerText = latestOdo > 0 ? `${formatOdometerDisplay(latestOdo)} km` : 'None yet';
+  }
+  if (deltaEl) {
+    if (!isNaN(numVal) && numVal > 0 && latestOdo > 0) {
+      const diff = Math.round((numVal - latestOdo) * 10) / 10;
+      if (diff >= 0) {
+        deltaEl.innerText = `+${formatOdometerDisplay(diff)} km`;
+        deltaEl.style.color = '#34D399';
+      } else {
+        deltaEl.innerText = `${formatOdometerDisplay(diff)} km`;
+        deltaEl.style.color = '#F87171';
+      }
+    } else if (!isNaN(numVal) && numVal > 0) {
+      deltaEl.innerText = `${formatOdometerDisplay(numVal)} km initial`;
+      deltaEl.style.color = '#38BDF8';
+    } else {
+      deltaEl.innerText = '--';
+      deltaEl.style.color = '';
+    }
+  }
+
   if (!isNaN(numVal) && latestOdo > 0 && numVal < latestOdo) {
     if (warningLower) warningLower.style.display = 'flex';
     if (warningLowerText) {
@@ -7756,6 +9808,7 @@ async function runOdometerOCR(imageDataUrl) {
   const qualityText = document.getElementById('ocrQualityWarningText');
 
   resetOdometerOcrUI(false);
+  ocrScanState.imageDataUrl = imageDataUrl;
   if (statusBar) statusBar.style.display = 'flex';
   if (scanLine) scanLine.style.display = 'block';
   if (statusText) statusText.innerText = "Isolating odometer window & checking clarity...";
@@ -7768,6 +9821,7 @@ async function runOdometerOCR(imageDataUrl) {
     if (confirmBox) confirmBox.style.display = 'block';
     if (qualityWarning) qualityWarning.style.display = 'flex';
     if (qualityText) qualityText.innerText = "OCR engine offline or unavailable. Enter your odometer digits manually below.";
+    updateOdometerLowerWarning(confirmedInput?.value);
     if (confirmedInput) confirmedInput.focus();
     return;
   }
@@ -7777,6 +9831,7 @@ async function runOdometerOCR(imageDataUrl) {
     if (analysis.invalidImage || !analysis.srcCanvas) {
       throw new Error("Could not decode selected image.");
     }
+    ocrScanState.srcCanvas = analysis.srcCanvas;
 
     if (analysis.isTooDark || analysis.isTooBright) {
       if (statusBar) statusBar.style.display = 'none';
@@ -7798,12 +9853,23 @@ async function runOdometerOCR(imageDataUrl) {
     // Parallel launch: native Google ML Kit full-frame baseline + CV odometer strip detection
     const mlKitFullPromise = runNativeMLKitOCR(imageDataUrl, 4500);
     const regions = detectOdometerRegionsCV(analysis.srcCanvas);
+    if (regions.length > 0 && regions[0].expanded) {
+      const b0 = regions[0].expanded;
+      ocrScanState.activeBox = {
+        x: Math.max(0, Math.min(0.9, b0.x / analysis.srcCanvas.width)),
+        y: Math.max(0, Math.min(0.9, b0.y / analysis.srcCanvas.height)),
+        w: Math.max(0.1, Math.min(0.95, b0.w / analysis.srcCanvas.width)),
+        h: Math.max(0.06, Math.min(0.7, b0.h / analysis.srcCanvas.height))
+      };
+    }
+
     const worker = await getOcrDigitWorker();
     const mlKitFullRes = await mlKitFullPromise;
     let mlKitFullParsed = null;
     if (mlKitFullRes.ok && mlKitFullRes.text) {
       mlKitFullParsed = extractDetailedOdometerFromText(mlKitFullRes.text, false);
     }
+    ocrScanState.mlKitFullParsed = mlKitFullParsed;
 
     if (statusText) statusText.innerText = "Reading isolated odometer digits...";
 
@@ -7875,10 +9941,11 @@ async function runOdometerOCR(imageDataUrl) {
     window.__lastOcrTelemetry = {
       durationMs: Math.round(performance.now() - tStart),
       imageDims: { width: analysis.width, height: analysis.height },
-      clarity: { mean: analysis.mean, stdDev: analysis.stdDev, avgEdge: analysis.avgEdge, isVeryBlurry: analysis.isVeryBlurry },
+      clarity: { mean: analysis.mean, stdDev: analysis.stdDev, avgEdge: analysis.avgEdge, isVeryBlurry: analysis.isVeryBlurry, hasGlare: analysis.hasGlare, glarePct: analysis.glarePct },
       regionsCount: regions.length,
       topBox: bestStrip ? bestStrip.box : (regions[0]?.tight || null),
       cropPreviewUrl: bestStrip ? bestStrip.cropPreviewUrl : null,
+      fracPreviewUrl: bestStrip ? bestStrip.fracPreviewUrl : null,
       mlKitFull: {
         available: !!mlKitFullRes.available,
         ok: !!mlKitFullRes.ok,
@@ -7905,29 +9972,38 @@ async function runOdometerOCR(imageDataUrl) {
     const confidence = bestPick ? Number(bestPick.confidence || 0) : 0;
     const detectedReading = bestPick ? bestPick.primaryValue : null;
     const cropPreviewUrl = bestStrip ? bestStrip.cropPreviewUrl : null;
+    const fracPreviewUrl = bestStrip ? bestStrip.fracPreviewUrl : null;
     const lowQuality = !detectedReading || confidence < 45 || (analysis.isVeryBlurry && confidence < 78);
 
     let qualityNote = null;
     if (detectedReading && !lowQuality && !bestPick.uncertainFraction) {
       setOcrConfirmHeader('fa-solid fa-circle-check text-emerald', `Detected Odometer Reading (${Math.round(confidence)}% match)`);
+      if (analysis.hasGlare) {
+        qualityNote = `Glare detected (${analysis.glarePct}% bright reflection) — verify reading carefully.`;
+      }
     } else if (detectedReading && bestPick.uncertainFraction) {
       setOcrConfirmHeader('fa-solid fa-circle-check text-emerald', `Verify Fractional Digit (${Math.round(confidence)}% main match)`);
       qualityNote = `Check red/tenths drum in the cropped window above and pick decimal vs whole-km pill if needed.`;
     } else if (detectedReading && lowQuality) {
       setOcrConfirmHeader('fa-solid fa-triangle-exclamation text-amber', 'Low-Confidence Reading');
-      qualityNote = `Blurry/low-contrast cluster (${Math.round(confidence)}% confidence). Please verify digits or retake.`;
+      qualityNote = analysis.hasGlare
+        ? `Glare/blur (${Math.round(confidence)}% confidence). Use Adjust Crop or verify digits.`
+        : `Blurry/low-contrast cluster (${Math.round(confidence)}% confidence). Please verify digits or retake.`;
       showToast("Low image clarity — verify digits carefully before saving.", "warning");
     } else {
       setOcrConfirmHeader('fa-solid fa-triangle-exclamation text-amber', 'Digits Not Detected');
-      qualityNote = "Could not detect clear odometer numbers. Please retake a closer photo or type reading manually.";
-      showToast("Could not detect odometer digits. Please enter manually.", "warning");
+      qualityNote = analysis.hasGlare
+        ? "Strong dashboard glare/reflection blocked digits. Tilt slightly, adjust crop box, or type manually."
+        : "Could not detect clear odometer numbers. Use Adjust Crop to isolate the odometer or type manually.";
+      showToast("Could not detect odometer digits. Adjust crop or enter manually.", "warning");
     }
 
     renderOcrCandidatesAndPreview(
       bestPick,
       bestPick ? bestPick.rawLabel : '',
       cropPreviewUrl,
-      qualityNote
+      qualityNote,
+      fracPreviewUrl
     );
 
   } catch (err) {
@@ -7993,28 +10069,45 @@ async function saveOdometerDirectToVehicle() {
   }
 
   const idx = userVehicles.findIndex(v => v.id === activeVehicleId);
-  const updatedAt = new Date().toISOString();
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
   activeVehicle.latestOdometer = val;
-  activeVehicle.updatedAt = updatedAt;
+  activeVehicle.updatedAt = nowIso;
+  activeVehicle.updatedAtMs = nowMs;
+  activeVehicle._syncStatus = 'pending';
+  activeVehicle._syncError = '';
   if (idx !== -1) {
-    userVehicles[idx] = { ...userVehicles[idx], latestOdometer: val, updatedAt };
+    userVehicles[idx] = { ...userVehicles[idx], latestOdometer: val, updatedAt: nowIso, updatedAtMs: nowMs, _syncStatus: 'pending', _syncError: '' };
   }
 
+  const odoRec = {
+    id: generateStableCarId('odo'),
+    userId: currentUser.uid,
+    vehicleId: activeVehicleId,
+    odometer: val,
+    source: 'ocr_scanner',
+    _syncStatus: 'pending',
+    _syncError: '',
+    updatedAtMs: nowMs,
+    createdAt: nowIso
+  };
+  carOdometerRecords.unshift(odoRec);
+
   saveLocalCarData('vehicles', userVehicles);
+  saveLocalCarData('odometer', carOdometerRecords);
   updateVehicleUI();
   calculateCarMetrics();
   closeOdometerScanner();
-  showToast(`Car odometer saved & dashboard updated to ${formatOdometerDisplay(val)} km!`, "success");
 
-  try {
-    if (activeVehicleId && !activeVehicleId.startsWith('car_')) {
-      await db.collection('users').doc(currentUser.uid).collection('vehicles').doc(activeVehicleId).set({
-        latestOdometer: val,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-      }, { merge: true });
-    }
-  } catch (err) {
-    console.warn("Cloud odometer update notice (saved locally):", err.message);
+  const targetVeh = idx !== -1 ? userVehicles[idx] : activeVehicle;
+  const vehRes = await syncSingleRecordToCloud('vehicles', 'vehicles', targetVeh);
+  const odoRes = await syncSingleRecordToCloud('odometer', 'car_odometer', odoRec);
+  if (vehRes.ok && odoRes.ok) {
+    showToast(`Odometer ${formatOdometerDisplay(val)} km saved & synced to cloud!`, "success");
+  } else if (vehRes.offline || odoRes.offline) {
+    showToast(`Odometer ${formatOdometerDisplay(val)} km saved locally (Offline — Sync Pending)`, "warning");
+  } else {
+    showToast(`Odometer saved locally — Cloud sync failed (${vehRes.reason || odoRes.reason})`, "warning");
   }
 }
 
@@ -8095,7 +10188,7 @@ async function saveCarEarningsEntry() {
   }
 
   const newEarnRecord = {
-    id: 'earn_' + Date.now(),
+    id: generateStableCarId('earn'),
     userId: currentUser.uid,
     vehicleId,
     date: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
@@ -8108,6 +10201,9 @@ async function saveCarEarningsEntry() {
     distance,
     paymentMethod,
     notes,
+    _syncStatus: 'pending',
+    _syncError: '',
+    updatedAtMs: Date.now(),
     createdAt: new Date().toISOString()
   };
 
@@ -8117,20 +10213,14 @@ async function saveCarEarningsEntry() {
   renderCarEarningsHistory();
   calculateCarMetrics();
   resetCarEarningsForm();
-  showToast(`💰 Rs. ${net.toLocaleString()} earnings recorded!`, "success");
 
-  // Cloud Firestore Sync in background
-  try {
-    const { id: _tempEarnId, ...cloudEarnData } = newEarnRecord;
-    const docRef = await db.collection('users').doc(currentUser.uid).collection('car_earnings').add({
-      ...cloudEarnData,
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    newEarnRecord.id = docRef.id;
-    saveLocalCarData('earnings', carEarningsRecords);
-    renderCarEarningsHistory();
-  } catch (err) {
-    console.warn("Cloud earnings save notice (saved locally):", err.message);
+  const syncRes = await syncSingleRecordToCloud('earnings', 'car_earnings', newEarnRecord);
+  if (syncRes.ok) {
+    showToast(`💰 Rs. ${net.toLocaleString()} earnings saved & synced to cloud!`, "success");
+  } else if (syncRes.offline) {
+    showToast(`💰 Rs. ${net.toLocaleString()} saved locally (Offline — Sync Pending)`, "warning");
+  } else {
+    showToast(`💰 Saved locally — Cloud sync failed (${syncRes.reason})`, "warning");
   }
 }
 
@@ -8155,17 +10245,27 @@ async function deleteCarEarningsEntry(earnId) {
   if (!confirm("Are you sure you want to delete this earning entry?")) return;
 
   carEarningsRecords = carEarningsRecords.filter(r => r.id !== earnId);
+  enqueueCarDeleteTombstone('car_earnings', earnId);
   saveLocalCarData('earnings', carEarningsRecords);
   renderCarEarningsHistory();
   calculateCarMetrics();
-  showToast("Earnings entry deleted", "info");
+
+  if (!currentUser || !navigator.onLine) {
+    showToast("Earnings entry deleted locally (Offline — delete queued)", "info");
+    return;
+  }
 
   try {
-    if (currentUser) {
-      await db.collection('users').doc(currentUser.uid).collection('car_earnings').doc(earnId).delete();
-    }
+    await withCloudTimeout(
+      db.collection('users').doc(currentUser.uid).collection('car_earnings').doc(earnId).delete()
+    );
+    dequeueCarDeleteTombstone('car_earnings', earnId);
+    renderCarSyncStatusUI();
+    showToast("Earnings entry deleted & synced", "info");
   } catch (e) {
-    console.warn("Cloud earnings delete notice:", e.message);
+    carLastSyncError = e?.message || 'Delete failed';
+    renderCarSyncStatusUI();
+    showToast(`Deleted locally — cloud delete pending (${carLastSyncError})`, "warning");
   }
 }
 
@@ -8203,7 +10303,7 @@ function renderCarEarningsHistory() {
 
     return `
       <tr>
-        <td data-label="Date"><strong>${dateStr}</strong><br><span style="font-size: 0.72rem; color: #94a3b8;">${timeStr}</span></td>
+        <td data-label="Date"><strong>${dateStr}</strong>${renderRecordSyncChip(item._syncStatus, item._syncError)}<br><span style="font-size: 0.72rem; color: #94a3b8;">${timeStr}</span></td>
         <td data-label="Platform"><span class="table-badge badge-platform">${escapeHtml(item.platform || 'Ride')}</span></td>
         <td data-label="Rides"><strong>${item.ridesCount || 1}</strong></td>
         <td data-label="Gross">Rs. ${Number(item.grossEarnings).toLocaleString()}</td>
@@ -8255,7 +10355,7 @@ async function saveCarExpenseEntry() {
   }
 
   const newExpRecord = {
-    id: 'exp_' + Date.now(),
+    id: generateStableCarId('exp'),
     userId: currentUser.uid,
     vehicleId,
     category,
@@ -8263,6 +10363,9 @@ async function saveCarExpenseEntry() {
     date: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
     odometer,
     notes,
+    _syncStatus: 'pending',
+    _syncError: '',
+    updatedAtMs: Date.now(),
     createdAt: new Date().toISOString()
   };
 
@@ -8272,20 +10375,14 @@ async function saveCarExpenseEntry() {
   renderCarExpensesHistory();
   calculateCarMetrics();
   resetCarExpenseForm();
-  showToast(`Car expense (${category}) recorded!`, "success");
 
-  // Cloud Firestore Sync in background
-  try {
-    const { id: _tempExpId, ...cloudExpData } = newExpRecord;
-    const docRef = await db.collection('users').doc(currentUser.uid).collection('car_expenses').add({
-      ...cloudExpData,
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    newExpRecord.id = docRef.id;
-    saveLocalCarData('expenses', carExpensesRecords);
-    renderCarExpensesHistory();
-  } catch (err) {
-    console.warn("Cloud expense save notice (saved locally):", err.message);
+  const syncRes = await syncSingleRecordToCloud('expenses', 'car_expenses', newExpRecord);
+  if (syncRes.ok) {
+    showToast(`Car expense (${category}) saved & synced to cloud!`, "success");
+  } else if (syncRes.offline) {
+    showToast(`Car expense (${category}) saved locally (Offline — Sync Pending)`, "warning");
+  } else {
+    showToast(`Saved locally — Cloud sync failed (${syncRes.reason})`, "warning");
   }
 }
 
@@ -8308,17 +10405,27 @@ async function deleteCarExpenseEntry(expId) {
   if (!confirm("Are you sure you want to delete this car expense?")) return;
 
   carExpensesRecords = carExpensesRecords.filter(r => r.id !== expId);
+  enqueueCarDeleteTombstone('car_expenses', expId);
   saveLocalCarData('expenses', carExpensesRecords);
   renderCarExpensesHistory();
   calculateCarMetrics();
-  showToast("Expense entry deleted", "info");
+
+  if (!currentUser || !navigator.onLine) {
+    showToast("Expense entry deleted locally (Offline — delete queued)", "info");
+    return;
+  }
 
   try {
-    if (currentUser) {
-      await db.collection('users').doc(currentUser.uid).collection('car_expenses').doc(expId).delete();
-    }
+    await withCloudTimeout(
+      db.collection('users').doc(currentUser.uid).collection('car_expenses').doc(expId).delete()
+    );
+    dequeueCarDeleteTombstone('car_expenses', expId);
+    renderCarSyncStatusUI();
+    showToast("Expense entry deleted & synced", "info");
   } catch (e) {
-    console.warn("Cloud expense delete notice:", e.message);
+    carLastSyncError = e?.message || 'Delete failed';
+    renderCarSyncStatusUI();
+    showToast(`Deleted locally — cloud delete pending (${carLastSyncError})`, "warning");
   }
 }
 
@@ -8356,7 +10463,7 @@ function renderCarExpensesHistory() {
 
     return `
       <tr>
-        <td data-label="Date"><strong>${dateStr}</strong><br><span style="font-size: 0.72rem; color: #94a3b8;">${timeStr}</span></td>
+        <td data-label="Date"><strong>${dateStr}</strong>${renderRecordSyncChip(item._syncStatus, item._syncError)}<br><span style="font-size: 0.72rem; color: #94a3b8;">${timeStr}</span></td>
         <td data-label="Category"><span class="table-badge" style="background: rgba(168, 85, 247, 0.15); color: #C084FC;">${escapeHtml(item.category || 'Expense')}</span></td>
         <td data-label="Amount"><strong style="color: #F87171;">Rs. ${Number(item.amount).toLocaleString()}</strong></td>
         <td data-label="Odometer">${item.odometer ? item.odometer.toLocaleString() + ' km' : '---'}</td>
@@ -8395,8 +10502,9 @@ async function saveCarMaintenanceEntry() {
     return;
   }
 
+  const nowMs = Date.now();
   const newMaintRecord = {
-    id: 'maint_' + Date.now(),
+    id: generateStableCarId('maint'),
     userId: currentUser.uid,
     vehicleId: activeVehicleId,
     category,
@@ -8405,6 +10513,9 @@ async function saveCarMaintenanceEntry() {
     serviceOdometer,
     nextServiceOdometer,
     notes,
+    _syncStatus: 'pending',
+    _syncError: '',
+    updatedAtMs: nowMs,
     createdAt: new Date().toISOString()
   };
 
@@ -8414,7 +10525,7 @@ async function saveCarMaintenanceEntry() {
 
   // Auto-record into car_expenses so P&L includes this upkeep
   const autoExp = {
-    id: 'exp_maint_' + Date.now(),
+    id: generateStableCarId('exp_maint'),
     userId: currentUser.uid,
     vehicleId: activeVehicleId,
     category: category,
@@ -8422,6 +10533,9 @@ async function saveCarMaintenanceEntry() {
     date: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
     odometer: serviceOdometer,
     notes: "Service: " + notes,
+    _syncStatus: 'pending',
+    _syncError: '',
+    updatedAtMs: nowMs,
     createdAt: new Date().toISOString()
   };
   carExpensesRecords.unshift(autoExp);
@@ -8432,29 +10546,15 @@ async function saveCarMaintenanceEntry() {
   calculateCarMetrics();
   updateMaintenanceAlerts();
   resetCarMaintForm();
-  showToast("Maintenance service logged & reminders updated!", "success");
 
-  // Cloud Firestore Sync in background
-  try {
-    const { id: _tempMaintId, ...cloudMaintData } = newMaintRecord;
-    const docRef = await db.collection('users').doc(currentUser.uid).collection('car_maintenance').add({
-      ...cloudMaintData,
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    newMaintRecord.id = docRef.id;
-    saveLocalCarData('maintenance', carMaintenanceRecords);
-    renderCarMaintenanceHistory();
-
-    const { id: _tempAutoExpId, ...cloudAutoExpData } = autoExp;
-    const expDocRef = await db.collection('users').doc(currentUser.uid).collection('car_expenses').add({
-      ...cloudAutoExpData,
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    autoExp.id = expDocRef.id;
-    saveLocalCarData('expenses', carExpensesRecords);
-    renderCarExpensesHistory();
-  } catch (err) {
-    console.warn("Cloud maintenance save notice (saved locally):", err.message);
+  const mRes = await syncSingleRecordToCloud('maintenance', 'car_maintenance', newMaintRecord);
+  const eRes = await syncSingleRecordToCloud('expenses', 'car_expenses', autoExp);
+  if (mRes.ok && eRes.ok) {
+    showToast("Maintenance service saved & synced to cloud!", "success");
+  } else if (mRes.offline || eRes.offline) {
+    showToast("Maintenance saved locally (Offline — Sync Pending)", "warning");
+  } else {
+    showToast(`Maintenance saved locally — Cloud sync failed (${mRes.reason || eRes.reason})`, "warning");
   }
 }
 
@@ -8468,17 +10568,27 @@ async function deleteCarMaintenanceEntry(maintId) {
   if (!confirm("Are you sure you want to delete this maintenance entry?")) return;
 
   carMaintenanceRecords = carMaintenanceRecords.filter(r => r.id !== maintId);
+  enqueueCarDeleteTombstone('car_maintenance', maintId);
   saveLocalCarData('maintenance', carMaintenanceRecords);
   renderCarMaintenanceHistory();
   updateMaintenanceAlerts();
-  showToast("Maintenance record deleted", "info");
+
+  if (!currentUser || !navigator.onLine) {
+    showToast("Maintenance record deleted locally (Offline — delete queued)", "info");
+    return;
+  }
 
   try {
-    if (currentUser) {
-      await db.collection('users').doc(currentUser.uid).collection('car_maintenance').doc(maintId).delete();
-    }
+    await withCloudTimeout(
+      db.collection('users').doc(currentUser.uid).collection('car_maintenance').doc(maintId).delete()
+    );
+    dequeueCarDeleteTombstone('car_maintenance', maintId);
+    renderCarSyncStatusUI();
+    showToast("Maintenance record deleted & synced", "info");
   } catch (e) {
-    console.warn("Cloud maintenance delete notice:", e.message);
+    carLastSyncError = e?.message || 'Delete failed';
+    renderCarSyncStatusUI();
+    showToast(`Deleted locally — cloud delete pending (${carLastSyncError})`, "warning");
   }
 }
 
@@ -8503,7 +10613,7 @@ function renderCarMaintenanceHistory() {
   tbody.innerHTML = list.map(item => {
     return `
       <tr>
-        <td data-label="Date"><strong>${item.serviceDate || '---'}</strong></td>
+        <td data-label="Date"><strong>${item.serviceDate || '---'}</strong>${renderRecordSyncChip(item._syncStatus, item._syncError)}</td>
         <td data-label="Type"><span class="table-badge" style="background: rgba(56, 189, 248, 0.15); color: #38BDF8;">${escapeHtml(item.category)}</span></td>
         <td data-label="Cost">Rs. ${Number(item.cost || 0).toLocaleString()}</td>
         <td data-label="Service Odo"><span style="font-family: monospace;">${Number(item.serviceOdometer).toLocaleString()} km</span></td>
@@ -8957,6 +11067,94 @@ function renderCarAnalytics() {
 
   renderPlatformBars(earnInRange, totalRides);
   renderExpenseCategoryBars(fuelCost, expInRange, totalExpenses);
+  if (typeof renderFuelPriceTrendChart === 'function') renderFuelPriceTrendChart();
+}
+
+function renderFuelPriceTrendChart() {
+  const chartEl = document.getElementById('fuelPriceTrendChart');
+  const listEl = document.getElementById('fuelPriceTrendList');
+  const badgeEl = document.getElementById('fuelPriceHistoryCount');
+  if (!chartEl && !listEl) return;
+
+  const hist = (officialFuelState.history || [])
+    .filter(h => h && h.date && Number.isFinite(Number(h.petrolPrice)))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+  if (badgeEl) badgeEl.innerText = `${hist.length} Update${hist.length === 1 ? '' : 's'}`;
+
+  if (hist.length === 0) {
+    if (chartEl) {
+      chartEl.innerHTML = '<div style="padding: 20px; text-align: center; font-size: 0.78rem; color: #94a3b8;">No verified official petrol price updates cached yet. Tap Refresh above when connected.</div>';
+    }
+    if (listEl) listEl.innerHTML = '';
+    return;
+  }
+
+  const pts = hist.slice(-14);
+  if (chartEl) {
+    const W = 520;
+    const H = 128;
+    const padL = 42, padR = 16, padT = 18, padB = 24;
+    const vals = pts.map(p => Number(p.petrolPrice));
+    const minP = Math.min(...vals);
+    const maxP = Math.max(...vals);
+    const span = Math.max(4, maxP - minP);
+    const lo = Math.floor(minP - span * 0.2);
+    const hi = Math.ceil(maxP + span * 0.2);
+
+    const coords = pts.map((p, idx) => {
+      const x = pts.length === 1
+        ? (padL + (W - padL - padR) / 2)
+        : padL + (idx / (pts.length - 1)) * (W - padL - padR);
+      const y = padT + (1 - (Number(p.petrolPrice) - lo) / Math.max(1, hi - lo)) * (H - padT - padB);
+      return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, p };
+    });
+
+    const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x},${c.y}`).join(' ');
+    const areaPath = `${linePath} L${coords[coords.length - 1].x},${H - padB} L${coords[0].x},${H - padB} Z`;
+
+    chartEl.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" style="width: 100%; height: auto; display: block;" role="img" aria-label="Official Petrol Price Trend">
+        <defs>
+          <linearGradient id="fuelGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.32"/>
+            <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(148,163,184,0.2)" stroke-dasharray="3 3"/>
+        <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="rgba(148,163,184,0.25)"/>
+        <text x="4" y="${padT + 4}" fill="#94A3B8" font-size="10">Rs.${hi}</text>
+        <text x="4" y="${H - padB}" fill="#94A3B8" font-size="10">Rs.${lo}</text>
+        ${pts.length > 1 ? `<path d="${areaPath}" fill="url(#fuelGrad)"/>` : ''}
+        ${pts.length > 1 ? `<path d="${linePath}" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+        ${coords.map((c) => `
+          <circle cx="${c.x}" cy="${c.y}" r="4.2" fill="#FBBF24" stroke="#0F172A" stroke-width="1.5"/>
+          <text x="${c.x}" y="${Math.max(11, c.y - 7)}" text-anchor="middle" fill="#FBBF24" font-size="9.5" font-weight="700">${Number(c.p.petrolPrice).toFixed(2)}</text>
+          <text x="${c.x}" y="${H - 6}" text-anchor="middle" fill="#94A3B8" font-size="9">${String(c.p.date).slice(5)}</text>
+        `).join('')}
+      </svg>
+    `;
+  }
+
+  if (listEl) {
+    const desc = [...hist].reverse().slice(0, 6);
+    listEl.innerHTML = desc.map((item) => {
+      const basisTxt = item.priceType === 'official_retail_pump' ? 'Official Retail' : 'Ex-Depot Base';
+      const safeLink = (item.sourceUrl && /^https:\/\//i.test(item.sourceUrl)) ? item.sourceUrl : 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2';
+      return `
+        <div class="fuel-trend-item">
+          <div class="fuel-trend-item-left">
+            <strong>${escapeHtml(item.fuelType || 'Petrol (MS)')} &bull; Effective ${escapeHtml(item.date)}</strong>
+            <span style="font-size: 0.69rem; color: #94A3B8;">${escapeHtml(item.sourceName || 'OGRA')} (${basisTxt})${item.dieselPrice ? ` &bull; HSD: Rs. ${Number(item.dieselPrice).toFixed(2)}` : ''}</span>
+          </div>
+          <div class="fuel-trend-item-right">
+            <strong style="color: #FBBF24;">Rs. ${Number(item.petrolPrice).toFixed(2)} /L</strong>
+            <a href="${escapeHtml(safeLink)}" target="_blank" rel="noopener noreferrer" class="official-source-link" title="Open Official OGRA Source"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
 }
 
 function renderPlatformBars(earnInRange, totalRides) {

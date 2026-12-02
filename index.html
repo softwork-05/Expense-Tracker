@@ -1235,7 +1235,14 @@
               <span id="carTopModeBadge">CAR TRACKING MODE</span>
             </span>
           </div>
-          <span class="header-subtitle" id="carTopNavSubtitle">Fleet &amp; Rides P&amp;L Suite</span>
+          <div class="car-subtitle-sync-row">
+            <span class="header-subtitle" id="carTopNavSubtitle">Fleet &amp; Rides P&amp;L Suite</span>
+            <button type="button" id="carSyncStatusBadge" class="car-sync-badge status-synced"
+              onclick="handleCarSyncBadgeClick()" title="Cloud synchronization status">
+              <span class="car-sync-dot"></span>
+              <span id="carSyncStatusText">Synced</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1368,6 +1375,65 @@
             <div class="car-action-icon"><i class="fa-solid fa-wrench"></i></div>
             <span>Maintenance</span>
           </button>
+        </div>
+
+        <!-- Official Pakistan Petrol Price (OGRA) Card -->
+        <div class="car-official-fuel-card" id="carDashboardOfficialFuelCard">
+          <div class="official-fuel-top">
+            <div class="official-fuel-title-group">
+              <div class="official-fuel-icon"><i class="fa-solid fa-gas-pump"></i></div>
+              <div>
+                <div class="official-fuel-heading-row">
+                  <strong>Official Pakistan Petrol Rate</strong>
+                  <span class="official-fuel-badge status-cached" id="dashFuelStatusBadge">Checking...</span>
+                </div>
+                <span class="official-fuel-sub" id="dashPetrolBasis">OGRA Pakistan &bull; Retail / Ex-Depot</span>
+              </div>
+            </div>
+            <div class="official-fuel-actions">
+              <select id="fuelDistrictSelect" class="official-district-select" onchange="onFuelDistrictChanged(this.value)" title="Select City / Depot Region">
+                <option value="">National Median</option>
+                <option value="lahore">Lahore (Machike)</option>
+                <option value="islamabad">Islamabad / Rwp (Sihala)</option>
+                <option value="sargodha">Sargodha / Fsd (Gatti)</option>
+                <option value="multan">Multan (Vehari)</option>
+                <option value="sahiwal">Sahiwal</option>
+                <option value="rahimyarkhan">RYK / Layyah</option>
+              </select>
+              <button type="button" class="btn-fuel-refresh" id="dashFuelRefreshBtn" onclick="refreshOfficialFuelPrice({ force: true })" title="Refresh Official Petrol Price">
+                <i class="fa-solid fa-arrows-rotate"></i>
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="official-fuel-metrics">
+            <div class="official-fuel-primary-rate">
+              <span class="rate-lbl">Petrol (MS)</span>
+              <div class="rate-val-row">
+                <strong id="dashPetrolPrice">Rs. -- /L</strong>
+                <span class="rate-delta-pill" id="dashPetrolDelta" style="display: none;">--</span>
+              </div>
+              <span class="rate-exdepot" id="dashPetrolExDepot">Ex-Depot: --</span>
+            </div>
+            <div class="official-fuel-secondary-rates">
+              <div class="sec-rate-item">
+                <span>Diesel (HSD)</span>
+                <strong id="dashDieselPrice">Rs. -- /L</strong>
+              </div>
+              <div class="sec-rate-item">
+                <span>Effective Date</span>
+                <strong id="dashPetrolEffDate">--</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="official-fuel-footer">
+            <span class="official-sync-time" id="dashPetrolSyncedAt">Last sync: Not synced yet</span>
+            <a href="https://www.ogra.org.pk/district-pump-wise-oil-prices-2" target="_blank" rel="noopener noreferrer" class="official-source-link" id="dashPetrolSourceLink">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i> Official Notice
+            </a>
+          </div>
         </div>
 
         <!-- Maintenance & Service Alerts Box -->
@@ -1524,52 +1590,71 @@
           </div>
 
           <form id="carFuelForm" onsubmit="event.preventDefault(); saveCarFuelEntry();" class="car-styled-form">
+            <!-- Official Pakistan Petrol Price Sync Banner -->
+            <div class="fuel-form-official-bar" id="fuelFormOfficialBar">
+              <div class="fuel-form-official-info">
+                <div class="official-fuel-heading-row">
+                  <span class="official-fuel-badge status-cached" id="fuelFormPriceStatusBadge">Checking...</span>
+                  <strong id="fuelFormOfficialRateText">Official Petrol: Rs. -- /L</strong>
+                </div>
+                <span class="official-fuel-sub" id="fuelFormOfficialSubText">Checking OGRA Pakistan (PKT)...</span>
+              </div>
+              <div class="fuel-form-official-btns">
+                <button type="button" class="btn-ocr-mini" id="btnApplyOfficialFuelPrice" onclick="applyOfficialPriceToFuelForm(true)" style="display: none;" title="Reset to Official Rate">
+                  <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Use Official</span>
+                </button>
+                <button type="button" class="btn-ocr-mini" id="fuelFormRefreshBtn" onclick="refreshOfficialFuelPrice({ force: true })" title="Refresh Official Petrol Price">
+                  <i class="fa-solid fa-arrows-rotate"></i> <span>Refresh Price</span>
+                </button>
+              </div>
+            </div>
+
             <div class="form-grid-2">
               <div class="form-group">
                 <label for="fuelDate"><i class="fa-regular fa-calendar"></i> Refill Date &amp; Time</label>
                 <div class="input-wrapper">
-                  <input type="datetime-local" id="fuelDate" required>
+                  <input type="datetime-local" id="fuelDate" onchange="onFuelFormDateChanged()" required>
                 </div>
               </div>
               <div class="form-group">
                 <label for="fuelVehicleSelect"><i class="fa-solid fa-car"></i> Vehicle</label>
                 <div class="input-wrapper">
-                  <select id="fuelVehicleSelect" required>
+                  <select id="fuelVehicleSelect" onchange="updateFuelFormLiveSummary()" required>
                     <!-- Populated dynamically -->
                   </select>
                 </div>
               </div>
             </div>
 
-            <!-- 3-Way Auto Calculation Group -->
+            <!-- Smart Petrol Auto-Fill 3-Way Group (Total Paid primary -> auto Litres from Official Price) -->
             <div class="math-3way-banner">
               <i class="fa-solid fa-calculator"></i>
-              <span>Enter any <strong>two</strong> values below — the third will calculate automatically!</span>
+              <span>Enter <strong>Total Petrol Amount</strong> for instant Litre calculation at current Price/L (or edit any 2 fields).</span>
             </div>
 
             <div class="form-grid-3">
+              <!-- Total Amount Paid (Primary Quick Entry) -->
+              <div class="form-group">
+                <label for="fuelTotalAmount"><i class="fa-solid fa-coins text-gold"></i> Total Paid (Rs.)</label>
+                <div class="input-wrapper">
+                  <input type="number" id="fuelTotalAmount" step="0.01" min="1" placeholder="e.g. 5000"
+                    oninput="calculate3WayFuel('total')">
+                </div>
+              </div>
               <!-- Price per Litre -->
               <div class="form-group">
                 <label for="fuelPricePerLitre"><i class="fa-solid fa-tag"></i> Price / Litre (Rs.)</label>
                 <div class="input-wrapper">
-                  <input type="number" id="fuelPricePerLitre" step="0.01" min="1" placeholder="e.g. 280.50"
+                  <input type="number" id="fuelPricePerLitre" step="0.01" min="1" placeholder="e.g. 313.56"
                     oninput="calculate3WayFuel('price')">
                 </div>
               </div>
-              <!-- Litres -->
+              <!-- Calculated / Editable Litres -->
               <div class="form-group">
-                <label for="fuelLitres"><i class="fa-solid fa-droplet"></i> Litres</label>
+                <label for="fuelLitres"><i class="fa-solid fa-droplet text-cyan"></i> Litres (Auto)</label>
                 <div class="input-wrapper">
-                  <input type="number" id="fuelLitres" step="0.01" min="0.1" placeholder="e.g. 35.65"
+                  <input type="number" id="fuelLitres" step="0.01" min="0.1" placeholder="e.g. 15.95"
                     oninput="calculate3WayFuel('litres')">
-                </div>
-              </div>
-              <!-- Total Amount Paid -->
-              <div class="form-group">
-                <label for="fuelTotalAmount"><i class="fa-solid fa-coins"></i> Total Amount (Rs.)</label>
-                <div class="input-wrapper">
-                  <input type="number" id="fuelTotalAmount" step="0.01" min="1" placeholder="e.g. 10000"
-                    oninput="calculate3WayFuel('total')">
                 </div>
               </div>
             </div>
@@ -1579,7 +1664,8 @@
               <div class="form-group">
                 <label for="fuelOdometer"><i class="fa-solid fa-tachometer-alt"></i> Current Odometer (km)</label>
                 <div class="input-with-action-wrapper">
-                  <input type="number" id="fuelOdometer" step="0.1" min="0" placeholder="e.g. 48500 or 1528.8" required>
+                  <input type="number" id="fuelOdometer" step="0.1" min="0" placeholder="e.g. 48500 or 1528.8"
+                    oninput="updateFuelFormLiveSummary()" required>
                   <button type="button" class="btn-input-scan" onclick="openOdometerScanner('fuelOdometer')"
                     title="Scan Odometer Reading with Camera">
                     <i class="fa-solid fa-camera"></i>
@@ -1592,7 +1678,7 @@
               <!-- Full Tank Refill Toggle -->
               <div class="form-group">
                 <label class="toggle-switch-label">
-                  <input type="checkbox" id="fuelIsFullTank" checked>
+                  <input type="checkbox" id="fuelIsFullTank" checked onchange="updateFuelFormLiveSummary()">
                   <span class="toggle-slider"></span>
                   <div class="toggle-text-wrap">
                     <strong>Full Tank Refill</strong>
@@ -1607,7 +1693,7 @@
               <div class="form-group">
                 <label for="fuelStation"><i class="fa-solid fa-location-dot"></i> Petrol Station (Optional)</label>
                 <div class="input-wrapper">
-                  <input type="text" id="fuelStation" placeholder="e.g. Shell F-7, Total Parco">
+                  <input type="text" id="fuelStation" placeholder="e.g. Shell F-7, Total Parco, PSO">
                 </div>
               </div>
 
@@ -1617,6 +1703,31 @@
                 <div class="input-wrapper">
                   <input type="text" id="fuelNotes" placeholder="e.g. High octane mix, motorway refill">
                 </div>
+              </div>
+            </div>
+
+            <!-- Live Fuel Trip & Estimated Driving Range Summary Card -->
+            <div class="fuel-live-summary-card" id="addFuelEstimateSummary">
+              <div class="fuel-summary-head">
+                <span><i class="fa-solid fa-chart-line text-emerald"></i> <strong>Trip &amp; Efficiency Preview</strong></span>
+                <span class="fuel-est-badge">Live Estimate</span>
+              </div>
+              <div class="fuel-summary-grid">
+                <div class="fuel-sum-cell"><span>Previous Odo</span><strong id="fuelSummaryPrevOdo">-- km</strong></div>
+                <div class="fuel-sum-cell"><span>Current Odo</span><strong id="fuelSummaryCurrOdo">-- km</strong></div>
+                <div class="fuel-sum-cell"><span>Trip Distance</span><strong id="fuelSummaryDist">-- km</strong></div>
+                <div class="fuel-sum-cell"><span>Litres Bought</span><strong id="fuelSummaryLitres">-- L</strong></div>
+                <div class="fuel-sum-cell"><span>Latest Verified Avg</span><strong id="fuelSummaryLatestAvg">-- km/L</strong></div>
+                <div class="fuel-sum-cell"><span>Overall Weighted Avg</span><strong id="fuelSummaryWeightedAvg">-- km/L</strong></div>
+                <div class="fuel-sum-cell"><span>Consumption</span><strong id="fuelSummaryL100">-- L/100km</strong></div>
+                <div class="fuel-sum-cell"><span>Fuel Cost / km</span><strong id="fuelSummaryCostPerKm">Rs. -- /km</strong></div>
+              </div>
+              <div class="fuel-est-range-row">
+                <div>
+                  <span class="est-range-lbl"><i class="fa-solid fa-road"></i> Estimated Driving Distance (Purchased Fuel):</span>
+                  <strong class="est-range-val" id="fuelSummaryEstRange">-- km</strong>
+                </div>
+                <span class="est-range-disclaimer">Estimate only (Litres &times; last verified km/L) — not guaranteed remaining tank range.</span>
               </div>
             </div>
 
@@ -2346,6 +2457,28 @@
           </div>
         </div>
 
+        <!-- Official Pakistan Petrol Price Trend & Notification History Card -->
+        <div class="car-card chart-card fuel-price-history-card" id="fuelPriceTrendCard">
+          <div class="car-card-header">
+            <div class="card-title-wrap">
+              <i class="fa-solid fa-gas-pump text-gold"></i>
+              <h4>Official Petrol Price Trend (OGRA Pakistan)</h4>
+            </div>
+            <div class="history-controls">
+              <span class="card-header-badge" id="fuelPriceHistoryCount">0 Updates</span>
+              <button type="button" class="btn-ocr-mini" onclick="refreshOfficialFuelPrice({ force: true })" title="Refresh Official Prices">
+                <i class="fa-solid fa-arrows-rotate"></i>
+              </button>
+            </div>
+          </div>
+          <div class="fuel-trend-chart-wrap" id="fuelPriceTrendChart">
+            <!-- Rendered dynamically as clean SVG trend chart -->
+          </div>
+          <div class="fuel-trend-list" id="fuelPriceTrendList">
+            <!-- Recent verified government price updates with effective date & official link -->
+          </div>
+        </div>
+
         <div style="height: 30px;"></div>
       </div> <!-- /viewCarAnalytics -->
 
@@ -2412,6 +2545,57 @@
               <i class="fa-solid fa-download"></i>
               <span>Download CSV Report</span>
             </button>
+          </div>
+
+          <!-- Data Sync & Backup Protection Card -->
+          <div class="settings-card" id="carDataSyncBackupCard">
+            <div class="settings-card-head" style="justify-content: space-between; width: 100%;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <i class="fa-solid fa-cloud-arrow-up text-cyan"></i>
+                <h4>Data Sync &amp; Backup</h4>
+              </div>
+              <span id="settingsSyncStatusBadge" class="car-sync-badge status-pending">Pending</span>
+            </div>
+            <p class="settings-desc" id="settingsSyncSummaryDesc">Locally protected vehicle, fuel, earnings &amp; maintenance records</p>
+            <div class="sync-backup-stats-grid">
+              <div class="sync-stat-box">
+                <span class="sync-stat-label">Total Local</span>
+                <strong id="syncStatTotalLocal">0</strong>
+              </div>
+              <div class="sync-stat-box">
+                <span class="sync-stat-label">Cloud Confirmed</span>
+                <strong id="syncStatCloudConfirmed">0</strong>
+              </div>
+              <div class="sync-stat-box">
+                <span class="sync-stat-label">Pending</span>
+                <strong id="syncStatPending">0</strong>
+              </div>
+              <div class="sync-stat-box">
+                <span class="sync-stat-label">Failed</span>
+                <strong id="syncStatFailed">0</strong>
+              </div>
+            </div>
+            <div class="sync-backup-meta" id="settingsSyncMeta">
+              <span id="settingsSyncCategoryLine">Vehicles: 0 &bull; Fuel: 0 &bull; Earnings: 0 &bull; Expenses: 0</span>
+              <span id="settingsSyncLastTimeLine">Last Sync: Not synced yet</span>
+              <span id="settingsSyncBackupGuardLine">Pre-migration local backup: Ready</span>
+              <span id="settingsSyncErrorLine" style="display: none; color: #F87171;"></span>
+            </div>
+            <div class="sync-backup-actions">
+              <button type="button" class="btn-settings-action" id="btnSettingsSyncNow" onclick="triggerManualCarSyncNow()">
+                <i class="fa-solid fa-rotate"></i>
+                <span>Sync Now</span>
+              </button>
+              <button type="button" class="btn-settings-action" id="btnSettingsRetrySync" onclick="retryFailedCarSyncNow()">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span>Retry Failed Sync</span>
+              </button>
+              <button type="button" class="btn-settings-action" id="btnSettingsExportBackup" onclick="exportLocalCarBackupJSON()">
+                <i class="fa-solid fa-file-shield"></i>
+                <span>Export Local Backup</span>
+              </button>
+            </div>
+            <p class="settings-desc" id="settingsBackupExportNote" style="margin-top: 8px; margin-bottom: 0; font-size: 0.72rem; display: none;"></p>
           </div>
 
           <!-- Session Logout Button -->
@@ -2609,7 +2793,13 @@
         <!-- Camera / Photo Viewport Area -->
         <div class="ocr-viewport" id="ocrViewport">
           <div class="ocr-placeholder" id="ocrPlaceholder">
-            <i class="fa-solid fa-tachometer-alt ocr-big-icon"></i>
+            <div class="ocr-alignment-guide" aria-hidden="true">
+              <div class="ocr-align-frame">
+                <span class="ocr-align-digits">0 1 5 2 8</span>
+                <span class="ocr-align-tenth">.8</span>
+              </div>
+              <span class="ocr-align-hint">Align odometer digits inside bracket guide</span>
+            </div>
             <p>Capture or upload a clear photo of your car's odometer dashboard.</p>
             <div class="ocr-action-buttons">
               <!-- Capture via Camera (Direct Android Hardware Camera + iOS Safari capture="environment") -->
@@ -2630,10 +2820,45 @@
             </div>
           </div>
 
-          <!-- Image Preview Area -->
+          <!-- Interactive Zoom + Manual Crop Preview Area -->
           <div class="ocr-preview-container" id="ocrPreviewContainer" style="display: none;">
-            <img id="ocrPreviewImg" alt="Odometer Capture" class="ocr-preview-image">
+            <div class="ocr-zoom-viewport" id="ocrZoomViewport">
+              <div class="ocr-zoom-stage" id="ocrZoomStage">
+                <img id="ocrPreviewImg" alt="Odometer Capture" class="ocr-preview-image" draggable="false">
+                <div class="ocr-manual-crop-rect" id="ocrManualCropRect" style="display: none;">
+                  <span class="ocr-crop-label">ODO ROI</span>
+                  <div class="ocr-crop-handle handle-nw" data-handle="nw"></div>
+                  <div class="ocr-crop-handle handle-se" data-handle="se"></div>
+                </div>
+              </div>
+            </div>
             <div class="ocr-scan-line" id="ocrScanLine"></div>
+
+            <!-- Zoom & Manual Crop Adjust Controls -->
+            <div class="ocr-adjust-toolbar" id="ocrAdjustToolbar">
+              <div class="ocr-zoom-row">
+                <i class="fa-solid fa-magnifying-glass-plus text-cyan"></i>
+                <input type="range" id="ocrZoomRange" min="1" max="3.5" step="0.1" value="1"
+                  oninput="setOcrPreviewZoom(this.value)" aria-label="Zoom odometer photo">
+                <span id="ocrZoomLabel">1.0x</span>
+              </div>
+              <div class="ocr-crop-controls-row">
+                <button type="button" class="btn-ocr-mini" id="ocrToggleCropBtn" onclick="toggleManualOcrCropEdit()">
+                  <i class="fa-solid fa-crop-simple"></i> <span>Adjust Crop</span>
+                </button>
+                <div class="ocr-nudge-group" id="ocrCropNudgeGroup" style="display: none;">
+                  <button type="button" class="btn-ocr-mini" onclick="nudgeManualOcrCrop(0, -0.02, 0, 0)" title="Move Up"><i class="fa-solid fa-arrow-up"></i></button>
+                  <button type="button" class="btn-ocr-mini" onclick="nudgeManualOcrCrop(0, 0.02, 0, 0)" title="Move Down"><i class="fa-solid fa-arrow-down"></i></button>
+                  <button type="button" class="btn-ocr-mini" onclick="nudgeManualOcrCrop(-0.02, 0, 0, 0)" title="Move Left"><i class="fa-solid fa-arrow-left"></i></button>
+                  <button type="button" class="btn-ocr-mini" onclick="nudgeManualOcrCrop(0.02, 0, 0, 0)" title="Move Right"><i class="fa-solid fa-arrow-right"></i></button>
+                  <button type="button" class="btn-ocr-mini" onclick="nudgeManualOcrCrop(0, 0, 0.04, 0.02)" title="Expand Box"><i class="fa-solid fa-expand"></i></button>
+                  <button type="button" class="btn-ocr-mini" onclick="nudgeManualOcrCrop(0, 0, -0.04, -0.02)" title="Shrink Box"><i class="fa-solid fa-compress"></i></button>
+                </div>
+                <button type="button" class="btn-ocr-mini btn-ocr-rescan" id="ocrRescanCropBtn" onclick="rescanManualOcrCrop()">
+                  <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Re-Scan Crop</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2649,15 +2874,21 @@
             <i class="fa-solid fa-circle-check text-emerald"></i>
             <strong id="ocrConfirmTitle">Detected Odometer Reading</strong>
           </div>
-          <p class="ocr-confirm-desc" id="ocrConfirmDesc">Verify and adjust the reading below before saving to your form:</p>
+          <p class="ocr-confirm-desc" id="ocrConfirmDesc">Verify and adjust the reading below before confirming:</p>
 
-          <!-- Auto-Cropped Isolated Odometer Preview (Visual Verification) -->
+          <!-- Auto-Cropped Isolated Odometer & Tenths Drum Previews (Visual Verification) -->
           <div class="ocr-crop-preview-wrap" id="ocrCropPreviewWrap" style="display: none;">
             <div class="ocr-crop-preview-head">
               <span><i class="fa-solid fa-crop-simple"></i> Isolated Odometer Window</span>
               <span class="ocr-raw-badge" id="ocrRawDigitsBadge"></span>
             </div>
-            <img id="ocrCropPreviewImg" alt="Cropped Odometer" class="ocr-crop-thumb">
+            <div class="ocr-dual-crop-row">
+              <img id="ocrCropPreviewImg" alt="Cropped Odometer" class="ocr-crop-thumb">
+              <div class="ocr-frac-thumb-wrap" id="ocrFracThumbWrap" style="display: none;">
+                <span class="ocr-frac-tag">Tenths</span>
+                <img id="ocrFracPreviewImg" alt="Tenths Drum" class="ocr-frac-thumb">
+              </div>
+            </div>
           </div>
 
           <!-- Selectable Candidate Readings (Decimal vs Whole-km / Alternate Engine Picks) -->
@@ -2668,7 +2899,19 @@
             <span class="ocr-unit-tag">KM</span>
           </div>
 
-          <!-- Quality / Blurry / Low-confidence Notice -->
+          <!-- Previous Reading & Live Distance Difference Summary -->
+          <div class="ocr-delta-summary" id="ocrDeltaSummary">
+            <div class="ocr-delta-cell">
+              <span class="ocr-delta-label">Previous Saved</span>
+              <strong id="ocrPrevReadingVal">-- km</strong>
+            </div>
+            <div class="ocr-delta-cell">
+              <span class="ocr-delta-label">Distance Difference</span>
+              <strong id="ocrDistanceDeltaVal">--</strong>
+            </div>
+          </div>
+
+          <!-- Quality / Blurry / Glare / Low-confidence Notice -->
           <div class="ocr-warning-pill ocr-warning-amber" id="ocrQualityWarning" style="display: none;">
             <i class="fa-solid fa-eye-low-vision"></i>
             <span id="ocrQualityWarningText">Image may be blurry or dark. Verify or enter digits manually.</span>
@@ -2681,17 +2924,17 @@
           </div>
 
           <div class="ocr-confirm-actions">
-            <button type="button" class="btn-car-primary" onclick="applyOdometerOCRResult()">
+            <button type="button" id="ocrBtnConfirmForm" class="btn-car-primary" onclick="applyOdometerOCRResult()">
               <i class="fa-solid fa-check"></i>
-              <span>Use in Form</span>
+              <span>Confirm &amp; Use in Form</span>
             </button>
-            <button type="button" class="btn-car-secondary" onclick="saveOdometerDirectToVehicle()" title="Update Car Odometer directly">
+            <button type="button" id="ocrBtnConfirmSaveCar" class="btn-car-secondary" onclick="saveOdometerDirectToVehicle()" title="Confirm & Save to Car">
               <i class="fa-solid fa-gauge-high"></i>
-              <span>Save to Car</span>
+              <span>Confirm &amp; Save</span>
             </button>
             <button type="button" class="btn-car-secondary" onclick="retryOdometerScan()">
               <i class="fa-solid fa-rotate-right"></i>
-              <span>Retake</span>
+              <span>Retake Photo</span>
             </button>
           </div>
         </div>
