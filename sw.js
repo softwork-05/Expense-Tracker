@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smartflow-cache-v7.5';
+const CACHE_NAME = 'smartflow-cache-v7.6';
 const ASSETS = [
   './',
   './index.html',
@@ -28,9 +28,13 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-First Strategy: always fetch newest changes, fallback to cache when offline
+// Network-First Strategy: always fetch newest changes, bypass /api/ dynamic endpoints
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  try {
+    const reqUrl = new URL(event.request.url);
+    if (reqUrl.pathname.startsWith('/api/')) return;
+  } catch {}
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {

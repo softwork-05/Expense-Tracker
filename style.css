@@ -4710,6 +4710,264 @@ button:hover::after,
   font-weight: 600;
 }
 
+/* Official Fuel Price Admin Management View */
+.admin-fuel-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 24px 20px;
+  overflow-y: auto;
+  max-height: 64vh;
+}
+
+.admin-fuel-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-fuel-status-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+}
+
+.admin-fuel-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.admin-fuel-badge.status-verified {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.admin-fuel-badge.status-cached {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.admin-fuel-badge.status-failed {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.admin-fuel-notif-link {
+  color: #38bdf8;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.admin-fuel-notif-link:hover {
+  text-decoration: underline;
+}
+
+.admin-fuel-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-admin-secondary,
+.btn-admin-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-admin-secondary {
+  background: rgba(30, 41, 59, 0.9);
+  color: #e2e8f0;
+}
+
+.btn-admin-primary {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #ffffff;
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.btn-admin-close-inline {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.admin-fuel-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.admin-fuel-stat-card {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.admin-fuel-stat-card span {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.admin-fuel-stat-card strong {
+  font-size: 1.04rem;
+  color: #f8fafc;
+}
+
+.admin-fuel-stat-card small {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.admin-fuel-manual-box,
+.admin-fuel-import-box {
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.admin-fuel-import-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: #f8fafc;
+  font-size: 0.88rem;
+}
+
+.admin-fuel-manual-note,
+.admin-fuel-import-summary {
+  margin: 0 0 10px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.admin-fuel-manual-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.admin-fuel-manual-grid label {
+  display: block;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+
+.admin-fuel-manual-grid input {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.6);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #f8fafc;
+  font-size: 0.82rem;
+}
+
+.admin-fuel-confirm-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.admin-fuel-split {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 12px;
+}
+
+.admin-fuel-panel {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.admin-fuel-panel h4 {
+  margin: 0 0 10px;
+  font-size: 0.84rem;
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.admin-fuel-regional-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px;
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+.admin-fuel-region-chip {
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 9px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-fuel-region-chip strong {
+  font-size: 0.78rem;
+  color: #f8fafc;
+  text-transform: capitalize;
+}
+
+.admin-fuel-region-chip span {
+  font-size: 0.74rem;
+  color: #34d399;
+  font-weight: 600;
+}
+
+.admin-fuel-region-chip small {
+  font-size: 0.68rem;
+  color: #94a3b8;
+}
+
+@media (max-width: 900px) {
+  .admin-fuel-split {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 768px) {
   .admin-metrics-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -7375,6 +7633,40 @@ body.app-native-body {
   background: #FFFFFF !important;
   border: 1px solid #E2E8F0 !important;
   box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.08) !important;
+}
+
+[data-theme="light"] .admin-fuel-stat-card,
+[data-theme="light"] .admin-fuel-panel,
+[data-theme="light"] .admin-fuel-manual-box,
+[data-theme="light"] .admin-fuel-import-box,
+[data-theme="light"] .admin-fuel-region-chip {
+  background: #F8FAFC !important;
+  border-color: #CBD5E1 !important;
+}
+
+[data-theme="light"] .admin-fuel-stat-card strong,
+[data-theme="light"] .admin-fuel-panel h4,
+[data-theme="light"] .admin-fuel-import-head,
+[data-theme="light"] .admin-fuel-region-chip strong,
+[data-theme="light"] .admin-fuel-confirm-label {
+  color: #0F172A !important;
+}
+
+[data-theme="light"] .admin-fuel-status-summary,
+[data-theme="light"] .admin-fuel-stat-card span,
+[data-theme="light"] .admin-fuel-stat-card small,
+[data-theme="light"] .admin-fuel-manual-note,
+[data-theme="light"] .admin-fuel-import-summary,
+[data-theme="light"] .admin-fuel-manual-grid label,
+[data-theme="light"] .admin-fuel-region-chip small {
+  color: #475569 !important;
+}
+
+[data-theme="light"] .admin-fuel-manual-grid input,
+[data-theme="light"] .btn-admin-secondary {
+  background: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
 }
 
 [data-theme="light"] .vaultix-gold-title,

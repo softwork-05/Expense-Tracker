@@ -34,6 +34,7 @@ let activeMonthKey = getCurrentMonthKey(); // e.g. "2026-10" or "ALL"
 let currentSortDirection = 'desc'; // 'desc' = Newest date & time first, 'asc' = Oldest first
 let unsubscribeTransactions = null;
 let unsubscribeRecurringRules = null;
+let unsubscribeOfficialFuelListener = null;
 
 function detachFirestoreListeners() {
   if (typeof unsubscribeTransactions === 'function') {
@@ -43,6 +44,10 @@ function detachFirestoreListeners() {
   if (typeof unsubscribeRecurringRules === 'function') {
     unsubscribeRecurringRules();
     unsubscribeRecurringRules = null;
+  }
+  if (typeof unsubscribeOfficialFuelListener === 'function') {
+    unsubscribeOfficialFuelListener();
+    unsubscribeOfficialFuelListener = null;
   }
 }
 
@@ -4622,16 +4627,26 @@ setInterval(() => {
 let allSystemTransactions = []; // Cached master records
 let allSystemUsers = [];        // Cached user directory
 let allSystemDeletedTransactions = []; // Cached deleted records audit trail
-let currentAdminTab = 'ledger'; // 'ledger', 'users', or 'deleted'
+let currentAdminTab = 'ledger'; // 'ledger', 'users', 'deleted', or 'fuel'
+
+function isVerifiedAdminUser() {
+  return Boolean(
+    currentUser &&
+    currentUser.emailVerified &&
+    currentUser.email &&
+    ADMIN_EMAILS.includes(currentUser.email.toLowerCase().trim())
+  );
+}
 
 function openAdminModal() {
-  if (!isPCDesktopView()) {
-    showToast("The Admin Panel is accessible only in PC desktop view on the website.", "error");
+  if (!isPCDesktopView() || !isVerifiedAdminUser()) {
+    showToast("The Admin Panel is accessible only to verified Admin in PC desktop view.", "error");
     return;
   }
   const modal = document.getElementById('adminModal');
   if (!modal) return;
   modal.style.display = 'flex';
+  if (typeof subscribeOfficialFuelPrices === 'function') subscribeOfficialFuelPrices();
   switchAdminTab('ledger');
   loadAdminAllTransactions();
 }
@@ -4646,17 +4661,21 @@ function switchAdminTab(tabName) {
   const ledgerView = document.getElementById('adminLedgerView');
   const usersView = document.getElementById('adminUsersView');
   const deletedView = document.getElementById('adminDeletedView');
+  const fuelView = document.getElementById('adminFuelView');
   const ledgerBtn = document.getElementById('adminTabLedgerBtn');
   const usersBtn = document.getElementById('adminTabUsersBtn');
   const deletedBtn = document.getElementById('adminTabDeletedBtn');
+  const fuelBtn = document.getElementById('adminTabFuelBtn');
 
   if (ledgerView) ledgerView.style.display = tabName === 'ledger' ? 'flex' : 'none';
   if (usersView) usersView.style.display = tabName === 'users' ? 'flex' : 'none';
   if (deletedView) deletedView.style.display = tabName === 'deleted' ? 'flex' : 'none';
+  if (fuelView) fuelView.style.display = tabName === 'fuel' ? 'flex' : 'none';
 
   if (ledgerBtn) ledgerBtn.classList.toggle('active', tabName === 'ledger');
   if (usersBtn) usersBtn.classList.toggle('active', tabName === 'users');
   if (deletedBtn) deletedBtn.classList.toggle('active', tabName === 'deleted');
+  if (fuelBtn) fuelBtn.classList.toggle('active', tabName === 'fuel');
 
   if (tabName === 'ledger') {
     renderAdminTable(allSystemTransactions);
@@ -4664,6 +4683,8 @@ function switchAdminTab(tabName) {
     renderAdminUsersTable(allSystemUsers);
   } else if (tabName === 'deleted') {
     renderAdminDeletedTable(allSystemDeletedTransactions);
+  } else if (tabName === 'fuel') {
+    loadAdminOfficialFuelManagement();
   }
 }
 window.switchAdminTab = switchAdminTab;
@@ -5371,6 +5392,651 @@ function exportAdminDataExcel() {
   XLSX.utils.book_append_sheet(wb, ws, "All Users Ledger");
   XLSX.writeFile(wb, `SmartFlow_Master_All_Users_${new Date().toISOString().slice(0, 10)}.xlsx`);
   showToast("📊 Master Excel Report downloaded successfully!", "success");
+}
+
+// --------------------------------------------------------------------------
+// Admin Official Pakistan Fuel Price Management (app_config/official_fuel_prices)
+// --------------------------------------------------------------------------
+let adminImportedFuelSnapshotCandidate = null;
+
+function formatAdminFuelDateTime(isoOrMs) {
+  if (!isoOrMs) return '--';
+  const d = typeof isoOrMs === 'number' ? new Date(isoOrMs) : new Date(isoOrMs);
+  if (isNaN(d.getTime())) return String(isoOrMs);
+  return d.toLocaleString('en-PK', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function renderAdminFuelPanel() {
+  const doc = officialFuelState.latestFirestoreDoc || null;
+  const payload = officialFuelState.payload || null;
+  const badge = document.getElementById('adminFuelSyncStatusBadge');
+  const effEl = document.getElementById('adminFuelEffectiveDate');
+  const lastSyncEl = document.getElementById('adminFuelLastSync');
+  const srcNameEl = document.getElementById('adminFuelSourceName');
+  const notifLink = document.getElementById('adminFuelNotifLink');
+
+  const petrolPrice = doc?.petrolPrice ?? payload?.petrol?.applicablePrice ?? null;
+  const dieselPrice = doc?.dieselPrice ?? payload?.diesel?.applicablePrice ?? null;
+  const exDepotPetrol = doc?.exDepotPetrol ?? payload?.petrol?.exDepotPrice ?? null;
+  const exDepotDiesel = doc?.exDepotDiesel ?? payload?.diesel?.exDepotPrice ?? null;
+  const regions = doc?.regionalPrices || payload?.districts || {};
+  const isbPrice = doc?.islamabadRetailPrice ?? regions?.islamabad?.ms ?? regions?.rawalpindi?.ms ?? null;
+  const lahorePrice = doc?.lahoreRetailPrice ?? regions?.lahore?.ms ?? null;
+  const effectiveDate = doc?.effectiveDate || payload?.petrol?.effectiveDate || '--';
+  const lastVerifiedAt = doc?.lastVerifiedAt || payload?.lastVerifiedAt || payload?.fetchedAt || '';
+  const syncStatus = doc?.syncStatus || (officialFuelState.status === 'updated' ? 'verified' : officialFuelState.status) || 'cached';
+  const sourceName = doc?.sourceName || payload?.petrol?.sourceName || 'OGRA Pakistan';
+  const notifUrl = doc?.officialNotificationUrl || payload?.petrol?.notificationUrl || payload?.petrol?.sourceUrl || 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2';
+
+  if (badge) {
+    const statusMap = {
+      verified: { label: 'Verified Official Snapshot', cls: 'status-verified' },
+      manual_verified: { label: 'Admin Verified Manual', cls: 'status-verified' },
+      cached: { label: 'Cached Price', cls: 'status-cached' },
+      update_pending: { label: 'Update Pending', cls: 'status-cached' },
+      error: { label: 'Sync Error (Cached Preserved)', cls: 'status-failed' }
+    };
+    const meta = statusMap[syncStatus] || { label: doc ? 'Cached Snapshot' : 'No Snapshot Saved', cls: 'status-cached' };
+    badge.className = `admin-fuel-badge ${meta.cls}`;
+    badge.innerText = meta.label;
+  }
+  if (effEl) effEl.innerText = effectiveDate || '--';
+  if (lastSyncEl) lastSyncEl.innerText = formatAdminFuelDateTime(lastVerifiedAt);
+  if (srcNameEl) srcNameEl.innerText = sourceName;
+  if (notifLink) {
+    notifLink.href = /^https?:\/\//i.test(notifUrl) ? notifUrl : 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2';
+    notifLink.title = notifUrl;
+  }
+
+  const el = (id) => document.getElementById(id);
+  if (el('adminFuelPetrolVal')) el('adminFuelPetrolVal').innerText = petrolPrice ? `Rs. ${Number(petrolPrice).toFixed(2)} /L` : 'Rs. -- /L';
+  const pDelta = doc?.petrolPriceChange ?? payload?.petrol?.priceChange;
+  if (el('adminFuelPetrolDelta')) {
+    el('adminFuelPetrolDelta').innerText = Number.isFinite(Number(pDelta))
+      ? `${Number(pDelta) > 0 ? '+' : ''}${Number(pDelta).toFixed(2)} vs prev Rs. ${Number(doc?.previousPetrolPrice ?? payload?.petrol?.previousPrice ?? 0).toFixed(2)}`
+      : 'No delta data';
+  }
+  if (el('adminFuelDieselVal')) el('adminFuelDieselVal').innerText = dieselPrice ? `Rs. ${Number(dieselPrice).toFixed(2)} /L` : 'Rs. -- /L';
+  const dDelta = doc?.dieselPriceChange ?? payload?.diesel?.priceChange;
+  if (el('adminFuelDieselDelta')) {
+    el('adminFuelDieselDelta').innerText = Number.isFinite(Number(dDelta))
+      ? `${Number(dDelta) > 0 ? '+' : ''}${Number(dDelta).toFixed(2)} vs prev`
+      : 'No delta data';
+  }
+  if (el('adminFuelExDepotVal')) {
+    el('adminFuelExDepotVal').innerText = exDepotPetrol
+      ? `Rs. ${Number(exDepotPetrol).toFixed(2)}${exDepotDiesel ? ' / ' + Number(exDepotDiesel).toFixed(2) : ''}`
+      : 'Rs. -- /L';
+  }
+  if (el('adminFuelExDepotDate')) el('adminFuelExDepotDate').innerText = `Effective: ${doc?.exDepotDate || payload?.petrol?.exDepotDate || '--'}`;
+  if (el('adminFuelIsbVal')) el('adminFuelIsbVal').innerText = isbPrice ? `Rs. ${Number(isbPrice).toFixed(2)} /L` : 'Rs. -- /L';
+  if (el('adminFuelLahoreVal')) el('adminFuelLahoreVal').innerText = lahorePrice ? `Rs. ${Number(lahorePrice).toFixed(2)} /L` : 'Rs. -- /L';
+
+  // Regional grid
+  const regGrid = el('adminFuelRegionalGrid');
+  if (regGrid) {
+    const entries = Object.entries(regions || {}).sort((a, b) => a[0].localeCompare(b[0]));
+    if (entries.length === 0) {
+      regGrid.innerHTML = '<span style="color: #94a3b8; font-size: 0.8rem;">No regional breakdown in current snapshot.</span>';
+    } else {
+      regGrid.innerHTML = entries.map(([city, info]) => `
+        <div class="admin-fuel-region-chip">
+          <strong>${escapeHtml(city)}</strong>
+          <span>MS: Rs. ${Number(info.ms).toFixed(2)}</span>
+          <small>HSD: ${info.hsd ? 'Rs. ' + Number(info.hsd).toFixed(2) : '--'} • ${escapeHtml(info.depot || '')}</small>
+        </div>
+      `).join('');
+    }
+  }
+
+  // Price history table (deduplicated)
+  const histBody = el('adminFuelHistoryBody');
+  if (histBody) {
+    const rawHist = (doc?.priceHistory && doc.priceHistory.length) ? doc.priceHistory : (officialFuelState.history || []);
+    const sortedHist = [...rawHist].filter(h => h && h.date).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    if (sortedHist.length === 0) {
+      histBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #94a3b8;">No verified official history recorded yet.</td></tr>';
+    } else {
+      histBody.innerHTML = sortedHist.map(h => `
+        <tr>
+          <td><strong>${escapeHtml(h.date)}</strong></td>
+          <td style="color: #34d399; font-weight: 700;">Rs. ${Number(h.petrolPrice).toFixed(2)}</td>
+          <td>${h.dieselPrice ? 'Rs. ' + Number(h.dieselPrice).toFixed(2) : '--'}</td>
+          <td>${h.exDepotPetrol ? 'Rs. ' + Number(h.exDepotPetrol).toFixed(2) : '--'}</td>
+          <td style="font-size: 0.76rem;">
+            ${escapeHtml(h.sourceName || 'OGRA')}
+            ${h.sourceUrl && /^https?:\/\//i.test(h.sourceUrl) ? `• <a href="${escapeHtml(h.sourceUrl)}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">Link</a>` : ''}
+          </td>
+        </tr>
+      `).join('');
+    }
+  }
+}
+
+async function loadAdminOfficialFuelManagement() {
+  if (!isVerifiedAdminUser()) return;
+  try {
+    const snap = await db.collection('app_config').doc('official_fuel_prices').get();
+    if (snap.exists) {
+      officialFuelState.latestFirestoreDoc = snap.data() || null;
+      const converted = convertFirestoreFuelDocToPayload(officialFuelState.latestFirestoreDoc);
+      if (converted) applyOfficialFuelPayloadToState(converted, { fromFirestore: true, silent: true });
+    }
+  } catch (e) {
+    console.warn('loadAdminOfficialFuelManagement read warning:', e?.message);
+  }
+  renderAdminFuelPanel();
+}
+
+async function refreshAdminOfficialFuelPrices() {
+  if (!isVerifiedAdminUser()) {
+    showToast("Verified Admin privileges required.", "error");
+    return;
+  }
+  const btn = document.getElementById('adminFuelRefreshBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await refreshOfficialFuelPrice({ force: true, silent: false });
+    await loadAdminOfficialFuelManagement();
+    if (res?.ok && res.payload?.cache?.source === 'ogra_live' && res.payload.petrol) {
+      if (confirm(`Fresh official OGRA prices fetched (Petrol Rs. ${res.payload.petrol.applicablePrice.toFixed(2)}/L, Effective ${res.payload.petrol.effectiveDate}). Publish this to Firestore app_config/official_fuel_prices for all users?`)) {
+        await saveOfficialFuelSnapshotFromAdmin({
+          petrolPrice: res.payload.petrol.applicablePrice,
+          dieselPrice: res.payload.diesel?.applicablePrice ?? null,
+          exDepotPetrol: res.payload.petrol.exDepotPrice ?? null,
+          exDepotDiesel: res.payload.diesel?.exDepotPrice ?? null,
+          exDepotDate: res.payload.petrol.exDepotDate ?? null,
+          regionalPrices: res.payload.districts || {},
+          depots: res.payload.depots || {},
+          previousPetrolPrice: res.payload.petrol.previousPrice ?? null,
+          previousDieselPrice: res.payload.diesel?.previousPrice ?? null,
+          petrolPriceChange: res.payload.petrol.priceChange ?? null,
+          dieselPriceChange: res.payload.diesel?.priceChange ?? null,
+          effectiveDate: res.payload.petrol.effectiveDate,
+          priceBasis: res.payload.petrol.priceBasis || 'official_retail_pump',
+          priceBasisLabel: res.payload.petrol.priceBasisLabel || 'Official Retail Pump Median',
+          retailRange: res.payload.petrol.retailRange || null,
+          officialNotificationUrl: res.payload.petrol.notificationUrl || res.payload.petrol.sourceUrl || '',
+          exDepotNotificationUrl: res.payload.petrol.exDepotNotificationUrl || null,
+          sourceUrl: res.payload.petrol.sourceUrl || 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2',
+          sourceName: res.payload.petrol.sourceName || 'OGRA Pakistan',
+          notificationTitle: res.payload.petrol.notificationTitle || 'OGRA Official Price Notification',
+          syncStatus: 'verified'
+        });
+      }
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+    renderAdminFuelPanel();
+  }
+}
+
+function toggleAdminManualFuelForm(forceShow = null) {
+  const form = document.getElementById('adminManualFuelForm');
+  if (!form) return;
+  const show = forceShow !== null ? Boolean(forceShow) : (form.style.display === 'none' || !form.style.display);
+  form.style.display = show ? 'block' : 'none';
+  if (show) {
+    const doc = officialFuelState.latestFirestoreDoc;
+    const p = officialFuelState.payload?.petrol;
+    const d = officialFuelState.payload?.diesel;
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== null && val !== undefined && !el.value) el.value = val; };
+    setVal('adminManPetrol', doc?.petrolPrice ?? p?.applicablePrice ?? '');
+    setVal('adminManDiesel', doc?.dieselPrice ?? d?.applicablePrice ?? '');
+    setVal('adminManExDepot', doc?.exDepotPetrol ?? p?.exDepotPrice ?? '');
+    setVal('adminManIsb', doc?.islamabadRetailPrice ?? doc?.regionalPrices?.islamabad?.ms ?? '');
+    setVal('adminManLahore', doc?.lahoreRetailPrice ?? doc?.regionalPrices?.lahore?.ms ?? '');
+    const effInput = document.getElementById('adminManEffDate');
+    if (effInput && !effInput.value) effInput.value = doc?.effectiveDate || p?.effectiveDate || getPakistanTodayYMDClient();
+  }
+}
+
+async function saveOfficialFuelSnapshotFromAdmin(patchData) {
+  if (!isVerifiedAdminUser()) {
+    throw new Error('Unauthorized: Verified Admin privileges required.');
+  }
+  const existing = officialFuelState.latestFirestoreDoc || {};
+  const todayPst = getPakistanTodayYMDClient();
+  const effDate = String(patchData.effectiveDate || '').slice(0, 10);
+  if (!effDate || !/^\d{4}-\d{2}-\d{2}$/.test(effDate)) {
+    throw new Error('Valid effective date (YYYY-MM-DD) is required.');
+  }
+  if (effDate > todayPst) {
+    throw new Error(`Effective date ${effDate} is in the future (Pakistan time today is ${todayPst}).`);
+  }
+  const petrol = Math.round(Number(patchData.petrolPrice) * 100) / 100;
+  if (!Number.isFinite(petrol) || petrol < 50 || petrol > 1200) {
+    throw new Error('Petrol price must be between Rs. 50 and Rs. 1200.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const prevHistory = Array.isArray(existing.priceHistory) ? existing.priceHistory : [];
+  const priceType = patchData.priceBasis || 'official_retail_pump';
+  const newPoint = {
+    date: effDate,
+    fuelType: 'Petrol (MS)',
+    petrolPrice: petrol,
+    dieselPrice: (patchData.dieselPrice && Number(patchData.dieselPrice) >= 50) ? Math.round(Number(patchData.dieselPrice) * 100) / 100 : null,
+    exDepotPetrol: (patchData.exDepotPetrol && Number(patchData.exDepotPetrol) >= 50) ? Math.round(Number(patchData.exDepotPetrol) * 100) / 100 : null,
+    priceType,
+    sourceName: patchData.sourceName || 'OGRA Pakistan',
+    sourceUrl: patchData.officialNotificationUrl || '',
+    verifiedAt: nowIso
+  };
+
+  // Deduplicate priceHistory cleanly by (date + priceType)
+  const histMap = new Map();
+  prevHistory.forEach(h => {
+    if (h && h.date && Number.isFinite(Number(h.petrolPrice))) {
+      histMap.set(`${h.date}::${h.priceType || 'official_retail_pump'}`, h);
+    }
+  });
+  histMap.set(`${newPoint.date}::${newPoint.priceType}`, newPoint);
+  const mergedHist = [...histMap.values()].sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-60);
+
+  const prevSorted = [...histMap.values()].filter(h => h.date < effDate).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const prevEntry = prevSorted[0] || null;
+  const previousPetrolPrice = patchData.previousPetrolPrice ?? (prevEntry ? Number(prevEntry.petrolPrice) : existing.petrolPrice && existing.effectiveDate < effDate ? Number(existing.petrolPrice) : null);
+  const petrolPriceChange = patchData.petrolPriceChange ?? (previousPetrolPrice ? Math.round((petrol - previousPetrolPrice) * 100) / 100 : null);
+
+  const mergedRegions = { ...(existing.regionalPrices || {}), ...(patchData.regionalPrices || {}) };
+  if (patchData.islamabadRetailPrice && Number(patchData.islamabadRetailPrice) >= 50) {
+    const isb = Math.round(Number(patchData.islamabadRetailPrice) * 100) / 100;
+    mergedRegions.islamabad = { ...(mergedRegions.islamabad || { depot: 'Sihala' }), ms: isb, hsd: newPoint.dieselPrice || mergedRegions.islamabad?.hsd || null };
+    mergedRegions.rawalpindi = { ...(mergedRegions.rawalpindi || { depot: 'Sihala' }), ms: isb, hsd: newPoint.dieselPrice || mergedRegions.rawalpindi?.hsd || null };
+  }
+  if (patchData.lahoreRetailPrice && Number(patchData.lahoreRetailPrice) >= 50) {
+    const lhr = Math.round(Number(patchData.lahoreRetailPrice) * 100) / 100;
+    mergedRegions.lahore = { ...(mergedRegions.lahore || { depot: 'Machike' }), ms: lhr, hsd: newPoint.dieselPrice || mergedRegions.lahore?.hsd || null };
+  }
+
+  const finalDoc = {
+    schemaVersion: 1,
+    country: 'PK',
+    currency: 'PKR',
+    timezone: 'Asia/Karachi',
+    petrolPrice: petrol,
+    dieselPrice: newPoint.dieselPrice,
+    exDepotPetrol: newPoint.exDepotPetrol ?? existing.exDepotPetrol ?? null,
+    exDepotDiesel: patchData.exDepotDiesel ?? existing.exDepotDiesel ?? null,
+    exDepotDate: patchData.exDepotDate || existing.exDepotDate || effDate,
+    islamabadRetailPrice: mergedRegions.islamabad?.ms ?? null,
+    rawalpindiRetailPrice: mergedRegions.rawalpindi?.ms ?? mergedRegions.islamabad?.ms ?? null,
+    lahoreRetailPrice: mergedRegions.lahore?.ms ?? null,
+    regionalPrices: mergedRegions,
+    depots: patchData.depots || existing.depots || {},
+    previousPetrolPrice: previousPetrolPrice ?? null,
+    previousDieselPrice: patchData.previousDieselPrice ?? existing.previousDieselPrice ?? null,
+    petrolPriceChange: petrolPriceChange ?? null,
+    dieselPriceChange: patchData.dieselPriceChange ?? existing.dieselPriceChange ?? null,
+    effectiveDate: effDate,
+    priceBasis: priceType,
+    priceBasisLabel: patchData.priceBasisLabel || (priceType === 'manual_admin_verified' ? 'Admin Verified Official Rate' : 'Official Retail Pump Median'),
+    retailRange: patchData.retailRange || existing.retailRange || null,
+    officialNotificationUrl: patchData.officialNotificationUrl || '',
+    exDepotNotificationUrl: patchData.exDepotNotificationUrl || existing.exDepotNotificationUrl || null,
+    sourceUrl: patchData.sourceUrl || patchData.officialNotificationUrl || 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2',
+    sourceName: patchData.sourceName || 'OGRA Pakistan',
+    notificationTitle: patchData.notificationTitle || `Official Notification (${effDate})`,
+    fetchedAt: nowIso,
+    lastVerifiedAt: nowIso,
+    lastVerifiedAtMs: Date.now(),
+    syncStatus: patchData.syncStatus || 'verified',
+    priceHistory: mergedHist
+  };
+
+  await db.collection('app_config').doc('official_fuel_prices').set(finalDoc, { merge: false });
+  const histDocId = `${newPoint.date}_${String(newPoint.priceType).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+  await db.collection('app_config').doc('official_fuel_prices').collection('history').doc(histDocId).set(newPoint, { merge: true });
+
+  officialFuelState.latestFirestoreDoc = finalDoc;
+  const converted = convertFirestoreFuelDocToPayload(finalDoc);
+  if (converted) applyOfficialFuelPayloadToState(converted, { fromFirestore: true, silent: true });
+  renderAdminFuelPanel();
+  showToast(`✅ Official Petrol Price snapshot (Rs. ${petrol.toFixed(2)}/L, Effective ${effDate}) saved to Firestore!`, 'success');
+}
+
+async function submitAdminManualFuelUpdate() {
+  if (!isVerifiedAdminUser()) {
+    showToast("Only verified Administrators can update official fuel prices.", "error");
+    return;
+  }
+  const petrol = parseFloat(document.getElementById('adminManPetrol')?.value);
+  const dieselRaw = parseFloat(document.getElementById('adminManDiesel')?.value);
+  const exDepotRaw = parseFloat(document.getElementById('adminManExDepot')?.value);
+  const isbRaw = parseFloat(document.getElementById('adminManIsb')?.value);
+  const lhrRaw = parseFloat(document.getElementById('adminManLahore')?.value);
+  const effDate = document.getElementById('adminManEffDate')?.value?.trim() || '';
+  const sourceName = document.getElementById('adminManSourceName')?.value?.trim() || '';
+  const notifRef = document.getElementById('adminManNotifRef')?.value?.trim() || '';
+  const confirmedChk = document.getElementById('adminManConfirmChk')?.checked;
+
+  if (!Number.isFinite(petrol) || petrol < 50 || petrol > 1200) {
+    showToast("Enter a valid verified petrol price between Rs. 50 and Rs. 1200.", "error");
+    return;
+  }
+  if (!sourceName || !notifRef || notifRef.length < 6) {
+    showToast("An official source name and notification URL / reference are mandatory.", "error");
+    return;
+  }
+  if (!confirmedChk) {
+    showToast("Please check the verification confirmation box before saving.", "warning");
+    return;
+  }
+  if (!confirm(`Confirm publishing Official Petrol Rate Rs. ${petrol.toFixed(2)}/L (Effective ${effDate}) from source "${sourceName}" to Firestore for all SmartFlow users?`)) {
+    return;
+  }
+
+  const btn = document.getElementById('adminManSubmitBtn');
+  if (btn) btn.disabled = true;
+  try {
+    await saveOfficialFuelSnapshotFromAdmin({
+      petrolPrice: petrol,
+      dieselPrice: Number.isFinite(dieselRaw) && dieselRaw >= 50 ? dieselRaw : null,
+      exDepotPetrol: Number.isFinite(exDepotRaw) && exDepotRaw >= 50 ? exDepotRaw : null,
+      islamabadRetailPrice: Number.isFinite(isbRaw) && isbRaw >= 50 ? isbRaw : null,
+      lahoreRetailPrice: Number.isFinite(lhrRaw) && lhrRaw >= 50 ? lhrRaw : null,
+      effectiveDate: effDate,
+      sourceName,
+      officialNotificationUrl: notifRef,
+      priceBasis: 'manual_admin_verified',
+      priceBasisLabel: `Verified Official (${sourceName})`,
+      syncStatus: 'manual_verified'
+    });
+    toggleAdminManualFuelForm(false);
+  } catch (err) {
+    showToast(`Save failed: ${err?.message || 'Permission or validation error'}`, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function triggerAdminImportOgraPdf() {
+  if (!isVerifiedAdminUser()) {
+    showToast("Verified Admin privileges required.", "error");
+    return;
+  }
+  const input = document.getElementById('adminImportOgraPdfInput');
+  if (input) {
+    input.value = '';
+    input.click();
+  }
+}
+
+function closeAdminImportedFuelPreview() {
+  adminImportedFuelSnapshotCandidate = null;
+  const box = document.getElementById('adminImportedFuelPreviewBox');
+  if (box) box.style.display = 'none';
+}
+
+async function extractOgraPdfChunksInBrowser(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  let header = '';
+  for (let i = 0; i < Math.min(16, bytes.length); i++) header += String.fromCharCode(bytes[i]);
+  if (!header.includes('%PDF-')) throw new Error('Selected file is not a valid PDF document.');
+
+  let latin = '';
+  const chunkLen = 32768;
+  for (let i = 0; i < bytes.length; i += chunkLen) {
+    latin += String.fromCharCode(...bytes.subarray(i, Math.min(bytes.length, i + chunkLen)));
+  }
+
+  const inflateDeflate = async (rawSlice) => {
+    if (typeof DecompressionStream !== 'function') return '';
+    for (const fmt of ['deflate', 'deflate-raw']) {
+      try {
+        const ds = new DecompressionStream(fmt);
+        const writer = ds.writable.getWriter();
+        writer.write(rawSlice);
+        writer.close();
+        const outBuf = await new Response(ds.readable).arrayBuffer();
+        const outBytes = new Uint8Array(outBuf);
+        let txt = '';
+        for (let i = 0; i < outBytes.length; i += chunkLen) {
+          txt += String.fromCharCode(...outBytes.subarray(i, Math.min(outBytes.length, i + chunkLen)));
+        }
+        return txt;
+      } catch { }
+    }
+    return '';
+  };
+
+  const offsets = [];
+  const objRx = /(\d+)\s+\d+\s+obj\b/g;
+  let m;
+  while ((m = objRx.exec(latin)) !== null) offsets.push({ id: m[1], idx: m.index });
+
+  const endStreamBytes = [101, 110, 100, 115, 116, 114, 101, 97, 109]; // 'endstream'
+  const findEndStream = (fromIdx) => {
+    outer: for (let p = fromIdx; p <= bytes.length - endStreamBytes.length; p++) {
+      for (let k = 0; k < endStreamBytes.length; k++) {
+        if (bytes[p + k] !== endStreamBytes[k]) continue outer;
+      }
+      return p;
+    }
+    return -1;
+  };
+
+  const streams = [];
+  for (let i = 0; i < offsets.length; i++) {
+    const start = offsets[i].idx;
+    const end = i + 1 < offsets.length ? offsets[i + 1].idx : latin.length;
+    const slice = latin.slice(start, end);
+    const sIdx = slice.indexOf('stream');
+    if (sIdx === -1) continue;
+    const dict = slice.slice(0, sIdx);
+    let st = start + sIdx + 6;
+    if (bytes[st] === 13 && bytes[st + 1] === 10) st += 2;
+    else if (bytes[st] === 10 || bytes[st] === 13) st += 1;
+    const eIdx = findEndStream(st);
+    if (eIdx <= st) continue;
+    const rawSlice = bytes.slice(st, eIdx);
+    const streamTxt = dict.includes('/FlateDecode') ? await inflateDeflate(rawSlice) : latin.slice(st, eIdx);
+    if (streamTxt && (streamTxt.includes('Tj') || streamTxt.includes('TJ'))) {
+      streams.push(streamTxt);
+    }
+  }
+
+  const outChunks = [];
+  for (const st of streams) {
+    let cur = '', i = 0, n = st.length;
+    while (i < n) {
+      if (st[i] === '(') {
+        i++;
+        let s = '';
+        while (i < n) {
+          const c = st[i];
+          if (c === '\\') {
+            i++;
+            if (i < n) {
+              const e = st[i];
+              s += (e === 'n' ? '\n' : e === 'r' ? '\r' : e === 't' ? '\t' : e);
+              i++;
+            }
+          } else if (c === ')') { i++; break; }
+          else { s += c; i++; }
+        }
+        cur += s;
+      } else if (st[i] === '<' && st[i + 1] !== '<') {
+        const endHex = st.indexOf('>', i + 1);
+        if (endHex !== -1 && endHex - i < 200) {
+          const hex = st.slice(i + 1, endHex).replace(/\s+/g, '');
+          if (/^[0-9A-Fa-f]+$/.test(hex) && hex.length >= 2) {
+            const step = hex.length % 4 === 0 ? 4 : 2;
+            for (let k = 0; k < hex.length; k += step) {
+              const cp = parseInt(hex.slice(k, k + step), 16);
+              if (cp >= 32 && cp < 127) cur += String.fromCharCode(cp);
+            }
+          }
+          i = endHex + 1;
+        } else i++;
+      } else if (st.slice(i, i + 2) === 'Tm' || st.slice(i, i + 2) === 'Td' || st.slice(i, i + 2) === 'TD' || st.slice(i, i + 2) === 'ET') {
+        if (cur.trim()) { outChunks.push(cur.trim()); cur = ''; }
+        i += 2;
+      } else { i++; }
+    }
+    if (cur.trim()) outChunks.push(cur.trim());
+  }
+  return outChunks;
+}
+
+function parseOgraPdfChunksInBrowser(chunks) {
+  const joined = chunks.join('\n');
+  const parseDate = (txt) => {
+    if (!txt) return null;
+    const months = { january: 1, jan: 1, february: 2, feb: 2, march: 3, mar: 3, april: 4, apr: 4, may: 5, june: 6, jun: 6, july: 7, jul: 7, august: 8, aug: 8, september: 9, sep: 9, sept: 9, october: 10, oct: 10, november: 11, nov: 11, december: 12, dec: 12 };
+    let m = txt.match(/\b(202\d|203\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    m = txt.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})\b/i);
+    if (m) {
+      const mon = months[m[1].toLowerCase()];
+      if (mon) return `${m[3]}-${String(mon).padStart(2, '0')}-${String(Number(m[2])).padStart(2, '0')}`;
+    }
+    m = txt.match(/\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[.,\s-]+(\d{2,4})\b/i);
+    if (m) {
+      const mon = months[m[2].toLowerCase()];
+      let yr = Number(m[3]);
+      if (yr < 100) yr += 2000;
+      if (mon) return `${yr}-${String(mon).padStart(2, '0')}-${String(Number(m[1])).padStart(2, '0')}`;
+    }
+    return null;
+  };
+  const round2Num = (v) => Math.round(Number(v) * 100) / 100;
+  const median = (arr) => {
+    const s = arr.filter(x => x >= 50 && x <= 1200).sort((a, b) => a - b);
+    if (!s.length) return null;
+    const mid = Math.floor(s.length / 2);
+    return round2Num(s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2);
+  };
+
+  // Try Pump-Wise Retail table first
+  const stations = [];
+  for (let i = 2; i < chunks.length; i++) {
+    const msNum = Number(chunks[i]);
+    const hsdNum = Number(chunks[i - 1]);
+    if (/^\d{3}\.\d{2}$/.test(chunks[i]) && /^\d{3}\.\d{2}$/.test(chunks[i - 1]) && msNum >= 50 && msNum <= 1200 && hsdNum >= 50 && hsdNum <= 1200 && chunks[i - 2] && !/^\d+$/.test(chunks[i - 2])) {
+      stations.push({ depot: String(chunks[i - 2]).trim(), hsd: round2Num(hsdNum), ms: round2Num(msNum) });
+    }
+  }
+  if (stations.length > 0) {
+    const effMatch = joined.match(/period effective:\s*([^\n]+)/i);
+    const omcMatch = joined.match(/Name of OMC:\s*([^\n]+)/i);
+    const byDepot = new Map();
+    stations.forEach(s => { if (!byDepot.has(s.depot)) byDepot.set(s.depot, []); byDepot.get(s.depot).push(s); });
+    const depots = {};
+    for (const [dep, list] of byDepot.entries()) {
+      depots[dep] = { ms: median(list.map(x => x.ms)), hsd: median(list.map(x => x.hsd)), count: list.length };
+    }
+    const cityToDepot = { lahore: 'Machike', sialkot: 'Machike', gujranwala: 'Machike', rawalpindi: 'Sihala', islamabad: 'Sihala', attock: 'Sihala', sargodha: 'Gatti', faisalabad: 'Gatti', khushab: 'Gatti', sahiwal: 'Sahiwal', bahawalnagar: 'Sahiwal', pakpattan: 'Sahiwal', multan: 'Vehari', vehari: 'Vehari', khanewal: 'Vehari', lodhran: 'Vehari', rahimyarkhan: 'Mehmoodkot', layyah: 'Mehmoodkot' };
+    const regionalPrices = {};
+    for (const [city, dep] of Object.entries(cityToDepot)) {
+      if (depots[dep]) regionalPrices[city] = { depot: dep, ms: depots[dep].ms, hsd: depots[dep].hsd };
+    }
+    return {
+      priceBasis: 'official_retail_pump',
+      priceBasisLabel: 'Official Retail Pump Median',
+      omcName: omcMatch ? omcMatch[1].trim() : 'OGRA Pump-Wise Notification',
+      effectiveDate: effMatch ? parseDate(effMatch[1]) : parseDate(joined),
+      petrolPrice: median(stations.map(s => s.ms)),
+      dieselPrice: median(stations.map(s => s.hsd)),
+      stationCount: stations.length,
+      regionalPrices,
+      depots
+    };
+  }
+
+  // Fallback Ex-Depot daily computation PDF
+  let msEx = null, hsdEx = null;
+  for (let i = 0; i < chunks.length; i++) {
+    const c = chunks[i];
+    if (/Total\s+Petrol\s+Price\s*\(excl\.?\s*Secondary|^Total\s+Calculated\s+Petrol\s+Price$/i.test(c)) {
+      for (let j = i + 1; j < Math.min(chunks.length, i + 6); j++) {
+        const val = Number(chunks[j]);
+        if (/^\d{3}\.\d{2}$/.test(chunks[j]) && val >= 50 && val <= 1200) { msEx = round2Num(val); break; }
+      }
+    }
+    if (/Total\s+Diesel\s+Price\s*\(excl\.?\s*Secondary|Total\s+Calculated\s+Diesel\s+Price/i.test(c)) {
+      for (let j = i + 1; j < Math.min(chunks.length, i + 6); j++) {
+        const val = Number(chunks[j]);
+        if (/^\d{3}\.\d{2}$/.test(chunks[j]) && val >= 50 && val <= 1200) { hsdEx = round2Num(val); break; }
+      }
+    }
+  }
+  if (msEx) {
+    const effMatch = joined.match(/Petrol\s*\(MS\)\s*Price\s*Effective\s*([^\n]+)/i) || joined.match(/Price Components[^\n]*?(\d{1,2}-[A-Za-z]{3}-\d{2})/i);
+    return {
+      priceBasis: 'official_ex_depot',
+      priceBasisLabel: 'Official Ex-Depot Base (excl. secondary freight)',
+      effectiveDate: effMatch ? parseDate(effMatch[1]) : parseDate(joined),
+      petrolPrice: msEx,
+      dieselPrice: hsdEx,
+      exDepotPetrol: msEx,
+      exDepotDiesel: hsdEx
+    };
+  }
+  return null;
+}
+
+async function handleAdminImportOgraPdf(inputEl) {
+  const file = inputEl?.files?.[0];
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const chunks = await extractOgraPdfChunksInBrowser(buf);
+    const parsed = parseOgraPdfChunksInBrowser(chunks);
+    if (!parsed || !parsed.petrolPrice) {
+      showToast("Could not extract OGRA petrol/diesel rates from that PDF. Ensure it is an official un-scanned OGRA notification PDF.", "warning");
+      return;
+    }
+    adminImportedFuelSnapshotCandidate = parsed;
+    const box = document.getElementById('adminImportedFuelPreviewBox');
+    const sum = document.getElementById('adminImportedFuelSummary');
+    const effInput = document.getElementById('adminImportedEffectiveDate');
+    const urlInput = document.getElementById('adminImportedNotifUrl');
+    const chk = document.getElementById('adminImportedConfirmChk');
+    if (sum) {
+      sum.innerText = `Detected (${parsed.priceBasisLabel}): Petrol Rs. ${parsed.petrolPrice.toFixed(2)}/L` +
+        (parsed.dieselPrice ? ` • Diesel Rs. ${parsed.dieselPrice.toFixed(2)}/L` : '') +
+        (parsed.stationCount ? ` • ${parsed.stationCount} pump stations / ${Object.keys(parsed.regionalPrices || {}).length} cities` : '');
+    }
+    if (effInput) effInput.value = parsed.effectiveDate || getPakistanTodayYMDClient();
+    if (urlInput && !urlInput.value) urlInput.value = 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2';
+    if (chk) chk.checked = false;
+    if (box) box.style.display = 'block';
+  } catch (err) {
+    showToast(`PDF import error: ${err?.message || 'Failed to parse PDF'}`, "error");
+  }
+}
+
+async function publishAdminImportedFuelSnapshot() {
+  if (!isVerifiedAdminUser() || !adminImportedFuelSnapshotCandidate) return;
+  const url = document.getElementById('adminImportedNotifUrl')?.value?.trim() || '';
+  const effDate = document.getElementById('adminImportedEffectiveDate')?.value?.trim() || '';
+  const confirmed = document.getElementById('adminImportedConfirmChk')?.checked;
+  if (!/^https:\/\/(?:www\.)?(?:ogra\.org\.pk|price\.ogra\.org\.pk|petroleum\.gov\.pk)\//i.test(url)) {
+    showToast("Enter a valid official government notification URL (https://www.ogra.org.pk/... or petroleum.gov.pk/...).", "error");
+    return;
+  }
+  if (!confirmed) {
+    showToast("Confirm that these figures match the official OGRA PDF before publishing.", "warning");
+    return;
+  }
+  if (!confirm(`Publish imported OGRA snapshot (Petrol Rs. ${adminImportedFuelSnapshotCandidate.petrolPrice.toFixed(2)}/L, Effective ${effDate}) to Firestore?`)) {
+    return;
+  }
+  try {
+    await saveOfficialFuelSnapshotFromAdmin({
+      ...adminImportedFuelSnapshotCandidate,
+      effectiveDate: effDate,
+      officialNotificationUrl: url,
+      sourceUrl: url,
+      sourceName: 'OGRA Pakistan',
+      syncStatus: 'verified'
+    });
+    closeAdminImportedFuelPreview();
+  } catch (err) {
+    showToast(`Publish failed: ${err?.message || 'Error'}`, "error");
+  }
 }
 
 
@@ -6899,6 +7565,7 @@ function initCarTrackingModule() {
   // 1. Immediately load local data so UI paints instantly without network stall
   loadLocalCarData();
   if (typeof loadOfficialFuelCache === 'function') loadOfficialFuelCache();
+  if (typeof subscribeOfficialFuelPrices === 'function') subscribeOfficialFuelPrices();
   updateVehicleUI();
   populateVehicleSelectDropdowns();
   calculateCarMetrics();
@@ -7002,6 +7669,10 @@ function detachCarListeners() {
     try { unsub(); } catch (e) { }
   });
   carUnsubscribeListeners = [];
+  if (typeof unsubscribeOfficialFuelListener === 'function') {
+    try { unsubscribeOfficialFuelListener(); } catch (e) { }
+    unsubscribeOfficialFuelListener = null;
+  }
 }
 
 // --------------------------------------------------------------------------
@@ -7325,7 +7996,8 @@ const PRODUCTION_FUEL_API_URL = 'https://expense-tracker-tau-lilac-66.vercel.app
 
 const officialFuelState = {
   payload: null,
-  status: 'idle',        // 'updated' | 'cached' | 'offline' | 'failed' | 'manual'
+  latestFirestoreDoc: null,
+  status: 'idle',        // 'updated' | 'cached' | 'update_pending' | 'offline' | 'failed' | 'manual'
   error: '',
   district: '',
   history: [],
@@ -7378,6 +8050,7 @@ function resolveFuelPriceApiBase() {
 
 function resetOfficialFuelState() {
   officialFuelState.payload = null;
+  officialFuelState.latestFirestoreDoc = null;
   officialFuelState.status = 'idle';
   officialFuelState.error = '';
   officialFuelState.district = '';
@@ -7385,6 +8058,178 @@ function resetOfficialFuelState() {
   officialFuelState.manualOverride = false;
   officialFuelState.selectedDatePrice = null;
   renderOfficialFuelPriceUI();
+}
+
+function convertFirestoreFuelDocToPayload(docData) {
+  if (!docData || !Number.isFinite(Number(docData.petrolPrice))) return null;
+  const pNum = Number(docData.petrolPrice);
+  if (pNum < 50 || pNum > 1200) return null;
+
+  const todayPst = getPakistanTodayYMDClient();
+  const hist = Array.isArray(docData.priceHistory) ? docData.priceHistory : [];
+  let baseEff = String(docData.effectiveDate || todayPst);
+  let basePetrol = pNum;
+  let baseDiesel = Number.isFinite(Number(docData.dieselPrice)) && Number(docData.dieselPrice) >= 50 ? Number(docData.dieselPrice) : null;
+  let baseExDepot = Number.isFinite(Number(docData.exDepotPetrol)) && Number(docData.exDepotPetrol) >= 50 ? Number(docData.exDepotPetrol) : null;
+  let baseNotifUrl = docData.officialNotificationUrl || docData.sourceUrl || '';
+  let baseSourceName = docData.sourceName || 'OGRA Pakistan';
+  let baseBasis = docData.priceBasis || 'official_retail_pump';
+
+  if (baseEff > todayPst) {
+    const validPast = hist
+      .filter(h => h && h.date && h.date <= todayPst && Number.isFinite(Number(h.petrolPrice)) && Number(h.petrolPrice) >= 50)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    if (!validPast.length) return null;
+    baseEff = validPast[0].date;
+    basePetrol = Number(validPast[0].petrolPrice);
+    baseDiesel = validPast[0].dieselPrice ? Number(validPast[0].dieselPrice) : null;
+    baseExDepot = validPast[0].exDepotPetrol ? Number(validPast[0].exDepotPetrol) : baseExDepot;
+    baseNotifUrl = validPast[0].sourceUrl || baseNotifUrl;
+    baseSourceName = validPast[0].sourceName || baseSourceName;
+  }
+
+  const regions = (docData.regionalPrices && typeof docData.regionalPrices === 'object') ? docData.regionalPrices : {};
+  const depots = (docData.depots && typeof docData.depots === 'object') ? docData.depots : {};
+  const dKey = String(officialFuelState.district || '').trim().toLowerCase().replace(/[^a-z0-9\s]/g, '');
+  let matched = (dKey && regions[dKey]) ? regions[dKey] : null;
+  if (!matched && dKey) {
+    for (const [dep, info] of Object.entries(depots)) {
+      if (dep.toLowerCase().includes(dKey) || dKey.includes(dep.toLowerCase())) {
+        matched = { depot: dep, ms: info.ms, hsd: info.hsd };
+        break;
+      }
+    }
+  }
+
+  const petrolApplicable = (matched && Number.isFinite(Number(matched.ms))) ? Number(matched.ms) : basePetrol;
+  const dieselApplicable = (matched && Number.isFinite(Number(matched.hsd))) ? Number(matched.hsd) : baseDiesel;
+  const verifiedMs = Number(docData.lastVerifiedAtMs || Date.parse(docData.lastVerifiedAt || '') || 0);
+  const ageSeconds = verifiedMs > 0 ? Math.max(0, Math.round((Date.now() - verifiedMs) / 1000)) : 0;
+  const isAged = verifiedMs > 0 && ageSeconds > 18 * 3600;
+  const isPending = docData.syncStatus === 'update_pending' || docData.syncStatus === 'cached' || docData.syncStatus === 'error';
+  const lastVerifiedAt = docData.lastVerifiedAt || docData.fetchedAt || new Date().toISOString();
+
+  return {
+    ok: true,
+    country: 'PK',
+    currency: 'PKR',
+    timezone: 'Asia/Karachi',
+    todayPst,
+    fetchedAt: lastVerifiedAt,
+    lastVerifiedAt,
+    syncStatus: docData.syncStatus || 'verified',
+    sourceMode: 'firestore_live_listener',
+    petrol: {
+      fuelType: 'Petrol (MS)',
+      applicablePrice: Math.round(petrolApplicable * 100) / 100,
+      priceBasis: matched ? 'official_retail_pump' : baseBasis,
+      priceBasisLabel: matched
+        ? `Official Retail (${matched.depot} Depot)`
+        : (docData.priceBasisLabel || 'Official Retail Pump Median'),
+      retailPrice: matched?.ms ?? (baseBasis === 'official_retail_pump' ? basePetrol : null),
+      retailRange: docData.retailRange || null,
+      exDepotPrice: baseExDepot,
+      exDepotDate: docData.exDepotDate || null,
+      previousPrice: docData.previousPetrolPrice ?? null,
+      priceChange: docData.petrolPriceChange ?? null,
+      effectiveDate: baseEff,
+      sourceName: baseSourceName,
+      sourceUrl: docData.sourceUrl || 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2',
+      notificationUrl: baseNotifUrl,
+      notificationTitle: docData.notificationTitle || `OGRA Official (${baseEff})`,
+      exDepotNotificationUrl: docData.exDepotNotificationUrl || null
+    },
+    diesel: Number.isFinite(dieselApplicable) && dieselApplicable >= 50 ? {
+      fuelType: 'Diesel (HSD)',
+      applicablePrice: Math.round(dieselApplicable * 100) / 100,
+      priceBasis: baseBasis,
+      retailPrice: matched?.hsd ?? dieselApplicable,
+      exDepotPrice: docData.exDepotDiesel ?? null,
+      previousPrice: docData.previousDieselPrice ?? null,
+      priceChange: docData.dieselPriceChange ?? null,
+      effectiveDate: baseEff,
+      sourceName: baseSourceName,
+      notificationUrl: baseNotifUrl
+    } : null,
+    districts: regions,
+    depots,
+    upcomingNotice: docData.upcomingNotice || null,
+    historySeed: hist,
+    ...(isAged || isPending ? { staleWarning: `Using verified cached official price (${baseEff})` } : {}),
+    cache: {
+      hit: true,
+      stale: isAged || isPending,
+      ageSeconds,
+      source: 'firestore_live_listener',
+      lastVerifiedAt
+    }
+  };
+}
+
+function applyOfficialFuelPayloadToState(data, opts = {}) {
+  if (!data || !data.petrol || !Number.isFinite(Number(data.petrol.applicablePrice))) return false;
+  const cur = officialFuelState.payload;
+  if (opts.fromFirestore && cur && cur.cache?.source === 'ogra_live' && cur.petrol?.effectiveDate >= data.petrol.effectiveDate) {
+    // Keep fresher live OGRA scrape unless Firestore snapshot is newer or equals active data
+    const curMs = Date.parse(cur.fetchedAt || '') || 0;
+    const nextMs = Date.parse(data.lastVerifiedAt || data.fetchedAt || '') || 0;
+    if (curMs > nextMs + 5000 && cur.petrol?.applicablePrice === data.petrol.applicablePrice) {
+      return false;
+    }
+  }
+
+  officialFuelState.payload = data;
+  if (!navigator.onLine) {
+    officialFuelState.status = 'offline';
+  } else if (data.syncStatus === 'update_pending') {
+    officialFuelState.status = 'update_pending';
+  } else if (data.staleWarning || data.cache?.stale || data.syncStatus === 'cached') {
+    officialFuelState.status = 'cached';
+  } else {
+    officialFuelState.status = 'updated';
+  }
+  officialFuelState.error = data.staleWarning || '';
+  saveOfficialFuelCache(data);
+  try {
+    const { cacheKey } = getOfficialFuelStorageKeys();
+    const saved = JSON.parse(localStorage.getItem(cacheKey) || '{}');
+    saved.district = officialFuelState.district;
+    localStorage.setItem(cacheKey, JSON.stringify(saved));
+  } catch { }
+
+  renderOfficialFuelPriceUI();
+  if (typeof renderFuelPriceTrendChart === 'function') renderFuelPriceTrendChart();
+  applyOfficialPriceToFuelForm(false);
+  if (typeof renderAdminFuelPanel === 'function' && currentAdminTab === 'fuel') {
+    renderAdminFuelPanel();
+  }
+  return true;
+}
+
+function subscribeOfficialFuelPrices() {
+  if (!currentUser || typeof db === 'undefined' || !db) return;
+  if (typeof unsubscribeOfficialFuelListener === 'function') return;
+  try {
+    unsubscribeOfficialFuelListener = db
+      .collection('app_config')
+      .doc('official_fuel_prices')
+      .onSnapshot(snap => {
+        if (!snap.exists) return;
+        const docData = snap.data() || null;
+        officialFuelState.latestFirestoreDoc = docData;
+        const payload = convertFirestoreFuelDocToPayload(docData);
+        if (payload) {
+          applyOfficialFuelPayloadToState(payload, { fromFirestore: true });
+        }
+        if (typeof renderAdminFuelPanel === 'function' && currentAdminTab === 'fuel') {
+          renderAdminFuelPanel();
+        }
+      }, err => {
+        console.warn('Official fuel Firestore listener notice:', err?.message || err?.code);
+      });
+  } catch (e) {
+    console.warn('subscribeOfficialFuelPrices error:', e?.message);
+  }
 }
 
 function loadOfficialFuelCache() {
@@ -7501,7 +8346,10 @@ function onFuelDistrictChanged(district) {
   const { districtKey } = getOfficialFuelStorageKeys();
   try { localStorage.setItem(districtKey, officialFuelState.district); } catch { }
   officialFuelState.manualOverride = false;
-  if (officialFuelState.payload?.petrol) {
+  if (officialFuelState.latestFirestoreDoc) {
+    const projected = convertFirestoreFuelDocToPayload(officialFuelState.latestFirestoreDoc);
+    if (projected) applyOfficialFuelPayloadToState(projected, { fromFirestore: true });
+  } else if (officialFuelState.payload?.petrol) {
     const dKey = officialFuelState.district.toLowerCase();
     const distInfo = dKey && officialFuelState.payload.districts?.[dKey];
     if (distInfo && Number.isFinite(Number(distInfo.ms))) {
@@ -7535,13 +8383,13 @@ async function refreshOfficialFuelPrice({ force = false, targetDate = '', silent
     return { ok: false, offline: true, payload: officialFuelState.payload };
   }
 
-  // Respect client cache TTL unless forced refresh or historical date lookup
+  // Respect client cache TTL unless forced refresh, district switch, or historical date lookup
   const { cacheKey } = getOfficialFuelStorageKeys();
   if (!force && !targetDate && officialFuelState.payload) {
     try {
       const saved = JSON.parse(localStorage.getItem(cacheKey) || '{}');
       const age = Date.now() - Number(saved.savedAtMs || 0);
-      if (age >= 0 && age < FUEL_PRICE_CACHE_TTL_MS && (!officialFuelState.district || saved.district === officialFuelState.district)) {
+      if (age >= 0 && age < FUEL_PRICE_CACHE_TTL_MS && String(saved.district || '') === String(officialFuelState.district || '')) {
         officialFuelState.status = 'cached';
         renderOfficialFuelPriceUI();
         applyOfficialPriceToFuelForm(false);
@@ -7593,15 +8441,7 @@ async function refreshOfficialFuelPrice({ force = false, targetDate = '', silent
       if (targetDate) {
         officialFuelState.selectedDatePrice = data;
       } else {
-        officialFuelState.payload = data;
-        officialFuelState.status = data.staleWarning ? 'cached' : 'updated';
-        officialFuelState.error = data.staleWarning || '';
-        saveOfficialFuelCache(data);
-        try {
-          const cur = JSON.parse(localStorage.getItem(cacheKey) || '{}');
-          cur.district = officialFuelState.district;
-          localStorage.setItem(cacheKey, JSON.stringify(cur));
-        } catch { }
+        applyOfficialFuelPayloadToState(data, { fromFirestore: false });
       }
 
       renderOfficialFuelPriceUI();
@@ -7609,21 +8449,47 @@ async function refreshOfficialFuelPrice({ force = false, targetDate = '', silent
       applyOfficialPriceToFuelForm(false);
 
       if (!silent && !targetDate) {
-        showToast(`⛽ Official Petrol Price Updated: Rs. ${pVal.toFixed(2)}/L (${data.petrol.effectiveDate})`, 'success');
+        showToast(
+          data.staleWarning
+            ? `Cached Official Petrol Price: Rs. ${pVal.toFixed(2)}/L (${data.petrol.effectiveDate})`
+            : `⛽ Official Petrol Price Updated: Rs. ${pVal.toFixed(2)}/L (${data.petrol.effectiveDate})`,
+          data.staleWarning ? 'info' : 'success'
+        );
       }
       return { ok: true, payload: data };
     } catch (err) {
       clearTimeout(timer);
+
+      // Direct Firestore SDK fallback (works via public-GET rule on app_config/official_fuel_prices)
+      if (!targetDate && typeof db !== 'undefined' && db) {
+        try {
+          const fsSnap = await db.collection('app_config').doc('official_fuel_prices').get();
+          if (fsSnap.exists) {
+            officialFuelState.latestFirestoreDoc = fsSnap.data() || null;
+            const fsPayload = convertFirestoreFuelDocToPayload(officialFuelState.latestFirestoreDoc);
+            if (fsPayload) {
+              applyOfficialFuelPayloadToState(fsPayload, { fromFirestore: true });
+              if (!silent) {
+                showToast(`⛽ Loaded Verified Official Petrol Price from Firestore: Rs. ${fsPayload.petrol.applicablePrice.toFixed(2)}/L (${fsPayload.petrol.effectiveDate})`, 'info');
+              }
+              return { ok: true, fromFirestoreFallback: true, payload: fsPayload };
+            }
+          }
+        } catch (fsErr) {
+          console.warn('Direct Firestore fuel snapshot fallback notice:', fsErr?.message);
+        }
+      }
+
       const isAbort = err?.name === 'AbortError' || /abort/i.test(String(err?.message || err));
       officialFuelState.error = isAbort
         ? 'Official rate check timed out — showing saved official price'
         : (err?.message || 'Price endpoint unavailable');
-      officialFuelState.status = officialFuelState.payload ? 'cached' : 'failed';
+      officialFuelState.status = officialFuelState.payload ? 'update_pending' : 'failed';
       renderOfficialFuelPriceUI();
       if (!silent) {
         showToast(
           officialFuelState.payload
-            ? `Price update failed (${officialFuelState.error}) — using cached Rs. ${officialFuelState.payload.petrol.applicablePrice}/L`
+            ? `Update pending (${officialFuelState.error}) — keeping cached Rs. ${officialFuelState.payload.petrol.applicablePrice}/L`
             : `Official price unavailable (${officialFuelState.error}). Enter price manually.`,
           'warning'
         );
@@ -7646,18 +8512,21 @@ function getFuelStatusMeta() {
   }
   if (!navigator.onLine || officialFuelState.status === 'offline') {
     return {
-      label: officialFuelState.payload ? 'Offline (Cached)' : 'Offline',
+      label: officialFuelState.payload ? 'Offline (Cached Price)' : 'Offline',
       cls: 'status-offline'
     };
   }
   if (officialFuelState.status === 'updated') {
     return { label: 'Official Price Updated', cls: 'status-updated' };
   }
+  if (officialFuelState.status === 'update_pending') {
+    return { label: officialFuelState.payload ? 'Update Pending (Cached Price)' : 'Update Pending', cls: 'status-cached' };
+  }
   if (officialFuelState.status === 'cached') {
-    return { label: 'Cached Official Price', cls: 'status-cached' };
+    return { label: 'Cached Price', cls: 'status-cached' };
   }
   if (officialFuelState.status === 'failed') {
-    return { label: officialFuelState.payload ? 'Update Failed (Cached)' : 'Price Update Failed', cls: 'status-failed' };
+    return { label: officialFuelState.payload ? 'Update Pending (Cached Price)' : 'Update Pending', cls: 'status-failed' };
   }
   return { label: 'Checking OGRA...', cls: 'status-cached' };
 }

@@ -12,6 +12,17 @@
 
 const zlib = require('zlib');
 const crypto = require('crypto');
+const fs = require('fs');
+
+const DEFAULT_FIREBASE_PROJECT_ID = 'income-tracker-4c2a5';
+const FIRESTORE_COLLECTION_APP_CONFIG = 'app_config';
+const FIRESTORE_DOC_OFFICIAL_FUEL = 'official_fuel_prices';
+
+const oauthTokenCache = {
+  accessToken: '',
+  expiresAtMs: 0,
+  projectId: ''
+};
 
 const ALLOWLIST_HOSTS = new Set([
   'www.ogra.org.pk',
@@ -36,12 +47,21 @@ const MONTH_MAP = {
   december: 12, dec: 12
 };
 
-const CACHE_TTL_MS = 15 * 60 * 1000;      // 15 min fresh cache
-const REFRESH_COOLDOWN_MS = 25 * 1000;    // 25s anti-flood cooldown for forced refresh
-const STALE_MAX_MS = 24 * 60 * 60 * 1000; // 24h stale backup if upstream down
+const CACHE_TTL_MS = 15 * 60 * 1000;            // 15 min fresh cache
+const REFRESH_COOLDOWN_MS = 25 * 1000;          // 25s anti-flood cooldown for forced refresh
+const STALE_MAX_MS = 24 * 60 * 60 * 1000;       // 24h stale backup if upstream down
+const FIRESTORE_CACHE_TTL_MS = 15 * 60 * 1000;  // 15 min memory cache for Firestore snapshot reads
+const FIRESTORE_REFRESH_COOLDOWN_MS = 15 * 1000;// 15s cooldown on forced refresh to minimize Firestore reads
+const OGRA_BLOCK_BACKOFF_MS = 5 * 60 * 1000;    // 5 min backoff when upstream OGRA challenges/blocks datacenter IPs
 const FETCH_TIMEOUT_MS = 9500;
 const PDF_MAX_BYTES = 2 * 1024 * 1024;
 const INDEX_STREAM_STOP_BYTES = 72 * 1024;
+
+const firestoreSnapshotCache = {
+  fetchedAtMs: 0,
+  snapshot: null
+};
+let ograBlockedUntilMs = 0;
 
 // Standard HTTP browser-compatible headers so Cloudflare WAF does not reject custom bot UAs
 const UPSTREAM_HEADERS = {
@@ -1068,8 +1088,11 @@ async function fetchFromOfficialSources(options = {}) {
   enqueuePdf('pubPrev', pubSel.previous, parseDailyPricePubPdf);
   await Promise.all(tasks);
 
-  // 3. If latest Ex-Depot PDF was unparseable, try immediate preceding Ex-Depot links cleanly
-  if (!pdfJobs.pubLatest && pubSel.eligibleList.length > 1) {
+  // 3. If latest Ex-Depot PDF failed, promote already-parsed pubPrev immediately before re-downloading older links
+  if (!pdfJobs.pubLatest && pdfJobs.pubPrev) {
+    log.info('pdf.pubLatest_promoted_from_pubPrev', { effectiveDate: pdfJobs.pubPrev.effectiveDate, msExDepot: pdfJobs.pubPrev.msExDepot });
+    pdfJobs.pubLatest = pdfJobs.pubPrev;
+  } else if (!pdfJobs.pubLatest && pubSel.eligibleList.length > 1) {
     for (let k = 1; k < Math.min(3, pubSel.eligibleList.length); k++) {
       const candidate = pubSel.eligibleList[k];
       log.warn('pdf.pubLatest_fallback_attempt', { attemptIndex: k, url: candidate.url, effectiveDate: candidate.effectiveDate });
@@ -1085,11 +1108,12 @@ async function fetchFromOfficialSources(options = {}) {
   if (!pdfJobs.pumpLatest && !pdfJobs.pubLatest) {
     const portalUrl = `https://price.ogra.org.pk/?section=daily-fuel&category=price-publications&date_from=${targetYMD.slice(0, 7)}-01&date_to=${targetYMD}`;
     log.warn('ogra.backup_portals.start', { portalUrl, elapsedSoFarMs: Date.now() - startMs });
+    let portalChallenged = false;
     try {
       const portalRes = await fetchAllowlisted(portalUrl, {
         asText: true,
         maxBytes: 250 * 1024,
-        timeoutMs: 6500,
+        timeoutMs: 4500,
         logger: log,
         label: 'backup.ogra_portal'
       });
@@ -1111,29 +1135,38 @@ async function fetchFromOfficialSources(options = {}) {
 
       const portalSel = selectActiveAndPrevious(portalLinks, targetYMD);
       if (portalSel.latest) {
-        const portalParsed = await downloadAndParsePdf('portalPubLatest', portalSel.latest, parseDailyPricePubPdf, log, diagnostics, 6500);
+        const portalParsed = await downloadAndParsePdf('portalPubLatest', portalSel.latest, parseDailyPricePubPdf, log, diagnostics, 5500);
         if (portalParsed) pdfJobs.pubLatest = portalParsed;
       }
     } catch (e) {
+      if (/HTTP 403/i.test(String(e?.message || ''))) portalChallenged = true;
       log.error('backup.ogra_portal.failed', e, { portalUrl });
       diagnostics.push({ source: 'ogra_portal_backup', ok: false, url: portalUrl, error: e?.message || 'Portal unavailable' });
     }
 
-    // Secondary government fallback (Petroleum Division) — non-www has valid TLS certificate
-    const petroleumUrl = 'https://petroleum.gov.pk/LatestNews';
-    try {
-      const petRes = await fetchAllowlisted(petroleumUrl, {
-        asText: true,
-        maxBytes: 350 * 1024,
-        timeoutMs: 4500,
-        logger: log,
-        label: 'backup.petroleum_gov'
-      });
-      log.info('backup.petroleum_gov.fetched', { status: petRes.status, bytes: petRes.bytes });
-      diagnostics.push({ source: 'petroleum_gov_pk', ok: true, bytes: petRes.bytes });
-    } catch (e) {
-      log.error('backup.petroleum_gov.failed', e, { petroleumUrl });
-      diagnostics.push({ source: 'petroleum_gov_pk', ok: false, url: petroleumUrl, error: e?.message || 'Unavailable' });
+    const bothPrimaryChallenged =
+      pumpIndexRes.status === 'rejected' &&
+      pubIndexRes.status === 'rejected' &&
+      /HTTP 403/i.test(String(pumpIndexRes.reason?.message || '')) &&
+      /HTTP 403/i.test(String(pubIndexRes.reason?.message || ''));
+
+    // Secondary government fallback (Petroleum Division) — skip useless multi-second hang when all OGRA portals already blocked via 403
+    if (!bothPrimaryChallenged || !portalChallenged) {
+      const petroleumUrl = 'https://petroleum.gov.pk/LatestNews';
+      try {
+        const petRes = await fetchAllowlisted(petroleumUrl, {
+          asText: true,
+          maxBytes: 350 * 1024,
+          timeoutMs: 3000,
+          logger: log,
+          label: 'backup.petroleum_gov'
+        });
+        log.info('backup.petroleum_gov.fetched', { status: petRes.status, bytes: petRes.bytes });
+        diagnostics.push({ source: 'petroleum_gov_pk', ok: true, bytes: petRes.bytes });
+      } catch (e) {
+        log.error('backup.petroleum_gov.failed', e, { petroleumUrl });
+        diagnostics.push({ source: 'petroleum_gov_pk', ok: false, url: petroleumUrl, error: e?.message || 'Unavailable' });
+      }
     }
   }
 
@@ -1291,6 +1324,546 @@ async function fetchFromOfficialSources(options = {}) {
   };
 }
 
+// --------------------------------------------------------------------------
+// Firestore Official Snapshot REST + Service Account OAuth2 (Zero Dependencies)
+// --------------------------------------------------------------------------
+
+function parseServiceAccountCredentials(explicitPath = '') {
+  let rawObj = null;
+  try {
+    if (explicitPath && fs.existsSync(explicitPath)) {
+      rawObj = JSON.parse(fs.readFileSync(explicitPath, 'utf8'));
+    } else if (process.env.FIREBASE_SERVICE_ACCOUNT_PATH && fs.existsSync(process.env.FIREBASE_SERVICE_ACCOUNT_PATH)) {
+      rawObj = JSON.parse(fs.readFileSync(process.env.FIREBASE_SERVICE_ACCOUNT_PATH, 'utf8'));
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS && fs.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+      rawObj = JSON.parse(fs.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
+    } else if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+      const txt = process.env.FIREBASE_SERVICE_ACCOUNT_JSON.trim();
+      const decoded = txt.startsWith('{') ? txt : Buffer.from(txt, 'base64').toString('utf8');
+      rawObj = JSON.parse(decoded);
+    } else if (process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
+      rawObj = {
+        project_id: process.env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID,
+        client_email: process.env.FIREBASE_CLIENT_EMAIL,
+        private_key: process.env.FIREBASE_PRIVATE_KEY
+      };
+    }
+  } catch (err) {
+    throw new Error(`Invalid Firebase service account configuration (${err?.message || 'parse error'})`);
+  }
+  if (!rawObj || !rawObj.client_email || !rawObj.private_key) return null;
+  return {
+    projectId: rawObj.project_id || process.env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID,
+    clientEmail: String(rawObj.client_email).trim(),
+    privateKey: String(rawObj.private_key).replace(/\\n/g, '\n')
+  };
+}
+
+async function getFirestoreAccessToken(options = {}) {
+  const log = options.logger || getDefaultLogger();
+  const sa = parseServiceAccountCredentials(options.serviceAccountPath || '');
+  if (!sa) return null;
+
+  const nowMs = Date.now();
+  if (
+    oauthTokenCache.accessToken &&
+    oauthTokenCache.projectId === sa.projectId &&
+    nowMs < oauthTokenCache.expiresAtMs - 120000
+  ) {
+    return { token: oauthTokenCache.accessToken, projectId: sa.projectId, fromCache: true };
+  }
+
+  const nowSec = Math.floor(nowMs / 1000);
+  const b64u = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const header = b64u({ alg: 'RS256', typ: 'JWT' });
+  const claim = b64u({
+    iss: sa.clientEmail,
+    scope: 'https://www.googleapis.com/auth/datastore',
+    aud: 'https://oauth2.googleapis.com/token',
+    exp: nowSec + 3600,
+    iat: nowSec
+  });
+  const unsigned = `${header}.${claim}`;
+  const signature = crypto.createSign('RSA-SHA256').update(unsigned).sign(sa.privateKey, 'base64url');
+  const assertion = `${unsigned}.${signature}`;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 7500);
+  try {
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${encodeURIComponent(assertion)}`
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch (e) { json = null; }
+    if (!res.ok || !json?.access_token) {
+      throw new Error(`OAuth token exchange HTTP ${res.status}: ${json?.error_description || json?.error || 'failed'}`);
+    }
+    const expiresInSec = Number(json.expires_in || 3600);
+    oauthTokenCache.accessToken = json.access_token;
+    oauthTokenCache.expiresAtMs = Date.now() + expiresInSec * 1000;
+    oauthTokenCache.projectId = sa.projectId;
+    log.info('firestore.oauth_token_acquired', { projectId: sa.projectId, expiresInSec });
+    return { token: json.access_token, projectId: sa.projectId, fromCache: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function toFirestoreValue(val) {
+  if (val === null || val === undefined) return { nullValue: null };
+  if (typeof val === 'boolean') return { booleanValue: val };
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return { nullValue: null };
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (typeof val === 'string') return { stringValue: val };
+  if (Array.isArray(val)) {
+    return { arrayValue: { values: val.map(toFirestoreValue) } };
+  }
+  if (typeof val === 'object') {
+    const fields = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (v !== undefined) fields[k] = toFirestoreValue(v);
+    }
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(val) };
+}
+
+function fromFirestoreValue(fv) {
+  if (!fv || typeof fv !== 'object') return null;
+  if ('nullValue' in fv) return null;
+  if ('booleanValue' in fv) return Boolean(fv.booleanValue);
+  if ('integerValue' in fv) return Number(fv.integerValue);
+  if ('doubleValue' in fv) return Number(fv.doubleValue);
+  if ('stringValue' in fv) return String(fv.stringValue);
+  if ('timestampValue' in fv) return String(fv.timestampValue);
+  if ('arrayValue' in fv) {
+    const vals = Array.isArray(fv.arrayValue?.values) ? fv.arrayValue.values : [];
+    return vals.map(fromFirestoreValue);
+  }
+  if ('mapValue' in fv) {
+    const obj = {};
+    const fields = fv.mapValue?.fields || {};
+    for (const [k, v] of Object.entries(fields)) {
+      obj[k] = fromFirestoreValue(v);
+    }
+    return obj;
+  }
+  return null;
+}
+
+function fromFirestoreDocument(docJson) {
+  if (!docJson || !docJson.fields) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(docJson.fields)) {
+    out[k] = fromFirestoreValue(v);
+  }
+  return out;
+}
+
+function buildFirestoreBaseUrl(projectId, emulatorHost) {
+  const pid = projectId || process.env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID;
+  const emu = emulatorHost || process.env.FIRESTORE_EMULATOR_HOST || '';
+  if (emu) {
+    const cleanEmu = emu.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    return `http://${cleanEmu}/v1/projects/${encodeURIComponent(pid)}/databases/(default)/documents`;
+  }
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(pid)}/databases/(default)/documents`;
+}
+
+async function resolveFirestoreAuthHeader(options = {}) {
+  const log = options.logger || getDefaultLogger();
+  if (options.bearerToken) {
+    return { authHeader: `Bearer ${options.bearerToken}`, authKind: 'explicit_bearer', projectId: options.projectId || DEFAULT_FIREBASE_PROJECT_ID };
+  }
+  try {
+    const tok = await getFirestoreAccessToken(options);
+    if (tok && tok.token) {
+      return { authHeader: `Bearer ${tok.token}`, authKind: 'service_account', projectId: tok.projectId };
+    }
+  } catch (err) {
+    log.warn('firestore.service_account_unavailable', { error: err?.message });
+  }
+  if (options.clientAuthHeader && /^Bearer\s+[A-Za-z0-9._-]+$/i.test(options.clientAuthHeader)) {
+    return { authHeader: options.clientAuthHeader.trim(), authKind: 'client_id_token', projectId: options.projectId || DEFAULT_FIREBASE_PROJECT_ID };
+  }
+  return { authHeader: null, authKind: 'none', projectId: options.projectId || DEFAULT_FIREBASE_PROJECT_ID };
+}
+
+async function readOfficialFuelSnapshotFromFirestore(options = {}) {
+  const log = options.logger || getDefaultLogger();
+  let authHeader = null;
+  let authKind = 'public_rest';
+  let projectId = options.projectId || process.env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID;
+
+  if (!options.publicOnly) {
+    const resolved = await resolveFirestoreAuthHeader(options);
+    authHeader = resolved.authHeader;
+    authKind = resolved.authKind === 'none' ? 'public_rest' : resolved.authKind;
+    projectId = resolved.projectId;
+  }
+
+  const baseUrl = buildFirestoreBaseUrl(projectId, options.emulatorHost);
+  const docUrl = `${baseUrl}/${FIRESTORE_COLLECTION_APP_CONFIG}/${FIRESTORE_DOC_OFFICIAL_FUEL}`;
+
+  const headers = { 'Accept': 'application/json' };
+  if (authHeader) headers['Authorization'] = authHeader;
+
+  const ctrl = new AbortController();
+  const t0 = Date.now();
+  const timer = setTimeout(() => ctrl.abort(), Number(options.timeoutMs || 6500));
+  try {
+    const res = await fetch(docUrl, { method: 'GET', headers, signal: ctrl.signal });
+    if (res.status === 404) {
+      log.info('firestore.snapshot_not_found', { projectId, authKind, elapsedMs: Date.now() - t0 });
+      return null;
+    }
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { json = null; }
+    if (!res.ok) {
+      log.warn('firestore.snapshot_read_error', {
+        status: res.status,
+        authKind,
+        message: json?.error?.message || text.slice(0, 140),
+        elapsedMs: Date.now() - t0
+      });
+      return null;
+    }
+    const parsed = fromFirestoreDocument(json);
+    log.info('firestore.snapshot_read_ok', {
+      authKind,
+      effectiveDate: parsed?.effectiveDate || null,
+      petrolPrice: parsed?.petrolPrice ?? null,
+      syncStatus: parsed?.syncStatus || null,
+      lastVerifiedAt: parsed?.lastVerifiedAt || null,
+      elapsedMs: Date.now() - t0
+    });
+    return parsed;
+  } catch (err) {
+    log.error('firestore.snapshot_read_exception', err, { authKind, elapsedMs: Date.now() - t0 });
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function writeOfficialFuelSnapshotToFirestore(docData, options = {}) {
+  const log = options.logger || getDefaultLogger();
+  const docPath = options.docPath || `${FIRESTORE_COLLECTION_APP_CONFIG}/${FIRESTORE_DOC_OFFICIAL_FUEL}`;
+  const { authHeader, authKind, projectId } = await resolveFirestoreAuthHeader(options);
+  if (!authHeader && !options.emulatorHost && !process.env.FIRESTORE_EMULATOR_HOST) {
+    throw new Error('Firebase credentials required to write official fuel snapshot');
+  }
+  const baseUrl = buildFirestoreBaseUrl(projectId, options.emulatorHost);
+  const urlObj = new URL(`${baseUrl}/${docPath}`);
+  if (Array.isArray(options.updateMaskFields) && options.updateMaskFields.length > 0) {
+    for (const f of options.updateMaskFields) {
+      urlObj.searchParams.append('updateMask.fieldPaths', f);
+    }
+  }
+
+  const fields = {};
+  for (const [k, v] of Object.entries(docData || {})) {
+    if (v !== undefined) fields[k] = toFirestoreValue(v);
+  }
+
+  const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+  if (authHeader) headers['Authorization'] = authHeader;
+
+  const ctrl = new AbortController();
+  const t0 = Date.now();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(urlObj.toString(), {
+      method: 'PATCH',
+      headers,
+      signal: ctrl.signal,
+      body: JSON.stringify({ fields })
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { json = null; }
+    if (!res.ok) {
+      throw new Error(`Firestore write HTTP ${res.status} (${authKind}): ${json?.error?.message || text.slice(0, 180)}`);
+    }
+    log.info('firestore.snapshot_write_ok', { docPath, authKind, elapsedMs: Date.now() - t0 });
+    return fromFirestoreDocument(json);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function mergeDeduplicatedPriceHistory(existingHistory = [], incomingPoints = [], maxItems = 60) {
+  const byKey = new Map();
+  const ingest = (pt) => {
+    if (!pt || !pt.date || !isValidFuelPrice(Number(pt.petrolPrice))) return;
+    const priceType = pt.priceType || 'official_retail_pump';
+    const key = `${pt.date}::${priceType}`;
+    const prev = byKey.get(key) || {};
+    byKey.set(key, {
+      ...prev,
+      date: String(pt.date),
+      fuelType: pt.fuelType || prev.fuelType || 'Petrol (MS)',
+      petrolPrice: round2(Number(pt.petrolPrice)),
+      dieselPrice: isValidFuelPrice(Number(pt.dieselPrice)) ? round2(Number(pt.dieselPrice)) : (prev.dieselPrice ?? null),
+      exDepotPetrol: isValidFuelPrice(Number(pt.exDepotPetrol)) ? round2(Number(pt.exDepotPetrol)) : (prev.exDepotPetrol ?? null),
+      priceType,
+      sourceName: pt.sourceName || prev.sourceName || 'OGRA Pakistan',
+      sourceUrl: pt.sourceUrl || prev.sourceUrl || '',
+      verifiedAt: pt.verifiedAt || prev.verifiedAt || ''
+    });
+  };
+  if (Array.isArray(existingHistory)) existingHistory.forEach(ingest);
+  if (Array.isArray(incomingPoints)) incomingPoints.forEach(ingest);
+  return [...byKey.values()]
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .slice(-maxItems);
+}
+
+async function readOfficialFuelSnapshotCached(options = {}) {
+  const log = options.logger || getDefaultLogger();
+  const forceRefresh = Boolean(options.forceRefresh);
+  const nowMs = Date.now();
+  if (firestoreSnapshotCache.snapshot) {
+    const ageMs = nowMs - firestoreSnapshotCache.fetchedAtMs;
+    if ((!forceRefresh && ageMs < FIRESTORE_CACHE_TTL_MS) || (forceRefresh && ageMs < FIRESTORE_REFRESH_COOLDOWN_MS)) {
+      const ageSeconds = Math.max(0, Math.round(ageMs / 1000));
+      log.info('firestore.snapshot_memory_cache_hit', {
+        ageSeconds,
+        forceRefresh,
+        effectiveDate: firestoreSnapshotCache.snapshot.effectiveDate || null,
+        petrolPrice: firestoreSnapshotCache.snapshot.petrolPrice ?? null
+      });
+      return {
+        snapshot: firestoreSnapshotCache.snapshot,
+        fromCache: true,
+        cacheAgeSeconds: ageSeconds
+      };
+    }
+  }
+
+  const snapshot = await readOfficialFuelSnapshotFromFirestore({
+    ...options,
+    publicOnly: options.publicOnly !== false
+  });
+  if (snapshot && isValidFuelPrice(Number(snapshot.petrolPrice))) {
+    firestoreSnapshotCache.snapshot = snapshot;
+    firestoreSnapshotCache.fetchedAtMs = Date.now();
+  }
+  return {
+    snapshot,
+    fromCache: false,
+    cacheAgeSeconds: 0
+  };
+}
+
+function buildFirestoreSnapshotFromPayload(payload, existingSnapshot = null, meta = {}) {
+  if (!payload || !payload.petrol || !isValidFuelPrice(Number(payload.petrol.applicablePrice))) {
+    throw new Error('Cannot build Firestore snapshot from invalid fuel payload');
+  }
+  const nowIso = getPakistanIsoTimestamp();
+  const nowMs = Date.now();
+  const p = payload.petrol;
+  const d = payload.diesel || null;
+  const districts = payload.districts && typeof payload.districts === 'object'
+    ? payload.districts
+    : (existingSnapshot?.regionalPrices || {});
+  const depots = payload.depots && typeof payload.depots === 'object'
+    ? payload.depots
+    : (existingSnapshot?.depots || {});
+
+  const isbPrice = districts?.islamabad?.ms ?? districts?.rawalpindi?.ms ?? existingSnapshot?.islamabadRetailPrice ?? null;
+  const rwpPrice = districts?.rawalpindi?.ms ?? districts?.islamabad?.ms ?? existingSnapshot?.rawalpindiRetailPrice ?? null;
+  const lhrPrice = districts?.lahore?.ms ?? existingSnapshot?.lahoreRetailPrice ?? null;
+
+  const currentHistPt = {
+    date: p.effectiveDate,
+    fuelType: p.fuelType || 'Petrol (MS)',
+    petrolPrice: round2(p.applicablePrice),
+    dieselPrice: d && isValidFuelPrice(d.applicablePrice) ? round2(d.applicablePrice) : null,
+    exDepotPetrol: isValidFuelPrice(p.exDepotPrice) ? round2(p.exDepotPrice) : null,
+    priceType: p.priceBasis || 'official_retail_pump',
+    sourceName: p.sourceName || 'OGRA Pakistan',
+    sourceUrl: p.notificationUrl || p.sourceUrl || '',
+    verifiedAt: nowIso
+  };
+
+  const mergedHistory = mergeDeduplicatedPriceHistory(
+    existingSnapshot?.priceHistory || [],
+    [...(Array.isArray(payload.historySeed) ? payload.historySeed : []), currentHistPt],
+    60
+  );
+
+  return {
+    schemaVersion: 1,
+    country: 'PK',
+    currency: 'PKR',
+    timezone: 'Asia/Karachi',
+    petrolPrice: round2(p.applicablePrice),
+    dieselPrice: d && isValidFuelPrice(d.applicablePrice) ? round2(d.applicablePrice) : null,
+    exDepotPetrol: isValidFuelPrice(p.exDepotPrice) ? round2(p.exDepotPrice) : (existingSnapshot?.exDepotPetrol ?? null),
+    exDepotDiesel: d && isValidFuelPrice(d.exDepotPrice) ? round2(d.exDepotPrice) : (existingSnapshot?.exDepotDiesel ?? null),
+    exDepotDate: p.exDepotDate || existingSnapshot?.exDepotDate || null,
+    islamabadRetailPrice: isbPrice !== null ? round2(isbPrice) : null,
+    rawalpindiRetailPrice: rwpPrice !== null ? round2(rwpPrice) : null,
+    lahoreRetailPrice: lhrPrice !== null ? round2(lhrPrice) : null,
+    regionalPrices: districts,
+    depots,
+    previousPetrolPrice: isValidFuelPrice(p.previousPrice) ? round2(p.previousPrice) : null,
+    previousDieselPrice: d && isValidFuelPrice(d.previousPrice) ? round2(d.previousPrice) : null,
+    petrolPriceChange: Number.isFinite(Number(p.priceChange)) ? round2(p.priceChange) : null,
+    dieselPriceChange: d && Number.isFinite(Number(d.priceChange)) ? round2(d.priceChange) : null,
+    effectiveDate: p.effectiveDate,
+    priceBasis: p.priceBasis || 'official_retail_pump',
+    priceBasisLabel: p.priceBasisLabel || 'Official Retail Pump Median',
+    retailRange: p.retailRange || null,
+    officialNotificationUrl: p.notificationUrl || p.sourceUrl || '',
+    exDepotNotificationUrl: p.exDepotNotificationUrl || existingSnapshot?.exDepotNotificationUrl || null,
+    sourceUrl: p.sourceUrl || 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2',
+    sourceName: p.sourceName || 'OGRA Pakistan',
+    notificationTitle: p.notificationTitle || 'OGRA Official Price Notification',
+    fetchedAt: payload.fetchedAt || nowIso,
+    lastVerifiedAt: nowIso,
+    lastVerifiedAtMs: nowMs,
+    syncStatus: meta.syncStatus || 'verified',
+    priceHistory: mergedHistory
+  };
+}
+
+function convertFirestoreSnapshotToApiPayload(snapshot, options = {}) {
+  if (!snapshot || !isValidFuelPrice(Number(snapshot.petrolPrice))) return null;
+
+  const todayPst = options.todayPst || getPakistanTodayYMD();
+  const rawTargetDate = options.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(options.targetDate)
+    ? (options.targetDate <= todayPst ? options.targetDate : todayPst)
+    : '';
+  const districtQuery = String(options.district || '').trim();
+  const hist = Array.isArray(snapshot.priceHistory) ? snapshot.priceHistory : [];
+
+  // Enforce PST effectiveDate <= todayPst and optional historical date lookup
+  const eligibleHistory = hist
+    .filter(h => h && h.date && h.date <= (rawTargetDate || todayPst) && isValidFuelPrice(Number(h.petrolPrice)))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+  let basePetrolPrice = Number(snapshot.petrolPrice);
+  let baseDieselPrice = isValidFuelPrice(Number(snapshot.dieselPrice)) ? Number(snapshot.dieselPrice) : null;
+  let baseExDepotPetrol = isValidFuelPrice(Number(snapshot.exDepotPetrol)) ? Number(snapshot.exDepotPetrol) : null;
+  let baseEffective = String(snapshot.effectiveDate || todayPst);
+  let baseBasis = snapshot.priceBasis || 'official_retail_pump';
+  let baseNotifUrl = snapshot.officialNotificationUrl || snapshot.sourceUrl || '';
+  let baseSourceName = snapshot.sourceName || 'OGRA Pakistan';
+  let basePrevPetrol = isValidFuelPrice(Number(snapshot.previousPetrolPrice)) ? Number(snapshot.previousPetrolPrice) : null;
+  let baseChangePetrol = Number.isFinite(Number(snapshot.petrolPriceChange)) ? Number(snapshot.petrolPriceChange) : null;
+  let baseDieselPrev = isValidFuelPrice(Number(snapshot.previousDieselPrice)) ? Number(snapshot.previousDieselPrice) : null;
+  let baseDieselChange = Number.isFinite(Number(snapshot.dieselPriceChange)) ? Number(snapshot.dieselPriceChange) : null;
+  let isHistoricalLookup = false;
+
+  if (baseEffective > todayPst || (rawTargetDate && rawTargetDate < baseEffective)) {
+    const match = eligibleHistory[0] || null;
+    if (!match) return null;
+    basePetrolPrice = Number(match.petrolPrice);
+    baseDieselPrice = isValidFuelPrice(Number(match.dieselPrice)) ? Number(match.dieselPrice) : null;
+    baseExDepotPetrol = isValidFuelPrice(Number(match.exDepotPetrol)) ? Number(match.exDepotPetrol) : baseExDepotPetrol;
+    baseEffective = match.date;
+    baseBasis = match.priceType || baseBasis;
+    baseNotifUrl = match.sourceUrl || baseNotifUrl;
+    baseSourceName = match.sourceName || baseSourceName;
+    const prevHist = eligibleHistory[1] || null;
+    basePrevPetrol = prevHist ? Number(prevHist.petrolPrice) : null;
+    baseChangePetrol = isValidFuelPrice(basePrevPetrol) ? round2(basePetrolPrice - basePrevPetrol) : null;
+    isHistoricalLookup = rawTargetDate ? rawTargetDate < String(snapshot.effectiveDate || todayPst) : false;
+  }
+
+  const regionalPrices = snapshot.regionalPrices && typeof snapshot.regionalPrices === 'object' ? snapshot.regionalPrices : {};
+  const depots = snapshot.depots && typeof snapshot.depots === 'object' ? snapshot.depots : {};
+  let districtMatch = null;
+  if (districtQuery && !isHistoricalLookup) {
+    districtMatch = buildDistrictLookup({ districtPrices: regionalPrices, depotSummary: depots }, districtQuery);
+  }
+
+  const petrolApplicable = districtMatch?.ms ?? round2(basePetrolPrice);
+  const dieselApplicable = districtMatch?.hsd ?? (baseDieselPrice !== null ? round2(baseDieselPrice) : null);
+  const petrolLabel = districtMatch
+    ? `Official Retail (${districtMatch.depot} Depot)`
+    : (snapshot.priceBasisLabel || (baseBasis === 'official_ex_depot' ? 'Official Ex-Depot Base' : 'Official Retail Pump Median'));
+
+  const verifiedMs = Number(snapshot.lastVerifiedAtMs || Date.parse(snapshot.lastVerifiedAt || '') || 0);
+  const ageSeconds = options.fromApiCache
+    ? Number(options.apiCacheAgeSeconds || 0)
+    : (verifiedMs > 0 ? Math.max(0, Math.round((Date.now() - verifiedMs) / 1000)) : 0);
+  const snapshotAgeSeconds = verifiedMs > 0 ? Math.max(0, Math.round((Date.now() - verifiedMs) / 1000)) : 0;
+  const lastVerifiedStr = snapshot.lastVerifiedAt || snapshot.fetchedAt || getPakistanIsoTimestamp();
+
+  // Honest staleness reporting: never claim an aged/pending snapshot as freshly fetched
+  const isAgedSnapshot = verifiedMs > 0 && snapshotAgeSeconds > 18 * 3600;
+  const isUpdatePending = snapshot.syncStatus === 'update_pending' || snapshot.syncStatus === 'cached' || snapshot.syncStatus === 'error';
+  const isStale = isAgedSnapshot || isUpdatePending || (baseEffective < todayPst && isAgedSnapshot);
+  const staleWarning = isStale
+    ? `Showing verified cached price (${snapshot.syncStatus || 'cached'}) from ${baseEffective}`
+    : undefined;
+
+  return {
+    ok: true,
+    country: 'PK',
+    currency: 'PKR',
+    timezone: 'Asia/Karachi',
+    todayPst,
+    fetchedAt: lastVerifiedStr,
+    lastVerifiedAt: lastVerifiedStr,
+    syncStatus: snapshot.syncStatus || 'verified',
+    sourceMode: 'firestore_verified_snapshot',
+    petrol: {
+      fuelType: 'Petrol (MS)',
+      applicablePrice: round2(petrolApplicable),
+      priceBasis: baseBasis,
+      priceBasisLabel: petrolLabel,
+      retailPrice: districtMatch?.ms ?? (baseBasis === 'official_retail_pump' ? round2(basePetrolPrice) : null),
+      retailRange: snapshot.retailRange || null,
+      exDepotPrice: baseExDepotPetrol,
+      exDepotDate: snapshot.exDepotDate || null,
+      previousPrice: basePrevPetrol,
+      priceChange: baseChangePetrol,
+      effectiveDate: baseEffective,
+      sourceName: baseSourceName,
+      sourceUrl: snapshot.sourceUrl || 'https://www.ogra.org.pk/district-pump-wise-oil-prices-2',
+      notificationUrl: baseNotifUrl,
+      notificationTitle: snapshot.notificationTitle || `OGRA Verified (${baseEffective})`,
+      exDepotNotificationUrl: snapshot.exDepotNotificationUrl || null
+    },
+    diesel: isValidFuelPrice(dieselApplicable) ? {
+      fuelType: 'Diesel (HSD)',
+      applicablePrice: round2(dieselApplicable),
+      priceBasis: baseBasis,
+      retailPrice: districtMatch?.hsd ?? round2(dieselApplicable),
+      exDepotPrice: isValidFuelPrice(Number(snapshot.exDepotDiesel)) ? Number(snapshot.exDepotDiesel) : null,
+      previousPrice: baseDieselPrev,
+      priceChange: baseDieselChange,
+      effectiveDate: baseEffective,
+      sourceName: baseSourceName,
+      notificationUrl: baseNotifUrl
+    } : null,
+    districts: regionalPrices,
+    depots,
+    islamabadRetailPrice: snapshot.islamabadRetailPrice ?? regionalPrices?.islamabad?.ms ?? null,
+    lahoreRetailPrice: snapshot.lahoreRetailPrice ?? regionalPrices?.lahore?.ms ?? null,
+    historySeed: eligibleHistory.slice().reverse(),
+    ...(staleWarning ? { staleWarning } : {}),
+    cache: {
+      hit: Boolean(options.fromApiCache),
+      stale: isStale,
+      ageSeconds,
+      source: 'firestore_verified_snapshot',
+      lastVerifiedAt: lastVerifiedStr
+    }
+  };
+}
+
 function getCorsOrigin(reqOrigin) {
   if (!reqOrigin) return '*';
   const low = String(reqOrigin).toLowerCase();
@@ -1316,7 +1889,7 @@ async function handler(req, res) {
   const origin = getCorsOrigin(req.headers?.origin);
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization');
   res.setHeader('Vary', 'Origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -1399,15 +1972,63 @@ async function handler(req, res) {
     }
   }
 
+  const serveFromPublicFirestore = async (upstreamErr) => {
+    const { snapshot, fromCache, cacheAgeSeconds } = await readOfficialFuelSnapshotCached({
+      logger: log,
+      forceRefresh,
+      publicOnly: true
+    });
+    if (!snapshot) return { served: false, snapshot: null };
+
+    const fsPayload = convertFirestoreSnapshotToApiPayload(snapshot, {
+      district: rawDistrict,
+      targetDate: rawDate,
+      todayPst: getPakistanTodayYMD(),
+      fromApiCache: fromCache,
+      apiCacheAgeSeconds: cacheAgeSeconds
+    });
+    if (!fsPayload) return { served: false, snapshot };
+
+    const fsDurationMs = Date.now() - reqStartMs;
+    log.info('api.firestore_fallback_served', {
+      status: 200,
+      petrolPrice: fsPayload.petrol?.applicablePrice,
+      effectiveDate: fsPayload.petrol?.effectiveDate,
+      lastVerifiedAt: fsPayload.lastVerifiedAt,
+      fromMemoryCache: fromCache,
+      stale: fsPayload.cache?.stale,
+      ageSeconds: fsPayload.cache?.ageSeconds,
+      durationMs: fsDurationMs
+    });
+    res.setHeader(
+      'Cache-Control',
+      forceRefresh
+        ? 'public, max-age=60, s-maxage=60, stale-while-revalidate=300'
+        : 'public, max-age=300, s-maxage=900, stale-while-revalidate=3600'
+    );
+    res.statusCode = 200;
+    res.end(JSON.stringify(fsPayload));
+    return { served: true, snapshot, upstreamErr };
+  };
+
+  // If upstream OGRA recently blocked this IP (e.g. Vercel datacenter Cloudflare 403),
+  // serve cached/public Firestore snapshot directly on normal requests without wasting latency
+  if (!forceRefresh && nowMs < ograBlockedUntilMs) {
+    const directRes = await serveFromPublicFirestore(null);
+    if (directRes.served) return;
+  }
+
   memoryCache.lastAttemptMs = nowMs;
   try {
     const payload = await fetchFromOfficialSources({ district: rawDistrict, targetDate: rawDate, logger: log });
+    ograBlockedUntilMs = 0;
     if (isDefaultDateQuery && !rawDistrict) {
       memoryCache.latest = { fetchedAtMs: Date.now(), data: payload };
     }
     const durationMs = Date.now() - reqStartMs;
     log.info('api.request_success', {
       status: 200,
+      source: 'ogra_live',
       petrolPrice: payload.petrol?.applicablePrice,
       effectiveDate: payload.petrol?.effectiveDate,
       priceBasis: payload.petrol?.priceBasis,
@@ -1418,19 +2039,38 @@ async function handler(req, res) {
     res.statusCode = 200;
     return res.end(JSON.stringify({
       ...payload,
-      cache: { hit: false, stale: false, ageSeconds: 0 }
+      cache: { hit: false, stale: false, ageSeconds: 0, source: 'ogra_live' }
     }));
   } catch (err) {
     const durationMs = Date.now() - reqStartMs;
-    log.error('api.request_failed', err, {
+    const isUpstreamBlocked = Array.isArray(err?.diagnostics)
+      && err.diagnostics.some(d => String(d.source || '').startsWith('ogra_'))
+      && err.diagnostics.filter(d => String(d.source || '').startsWith('ogra_')).every(d => !d.ok);
+    if (isUpstreamBlocked) {
+      ograBlockedUntilMs = Date.now() + OGRA_BLOCK_BACKOFF_MS;
+    }
+    log.warn('api.upstream_ogra_failed_trying_firestore', {
+      errMessage: err?.message,
       durationMs,
+      diagnostics: err?.diagnostics || null
+    });
+
+    // Fallback to public-GET Firestore official snapshot (no service account key required)
+    const fsOutcome = await serveFromPublicFirestore(err);
+    if (fsOutcome.served) return;
+    const snapshot = fsOutcome.snapshot;
+
+    const totalFailMs = Date.now() - reqStartMs;
+    log.error('api.request_failed', err, {
+      durationMs: totalFailMs,
       hasStaleCache: Boolean(memoryCache.latest),
+      hasFirestoreSnapshot: Boolean(snapshot),
       diagnostics: err?.diagnostics || null
     });
 
     if (memoryCache.latest && (nowMs - memoryCache.latest.fetchedAtMs) < STALE_MAX_MS) {
       const ageSeconds = Math.round((nowMs - memoryCache.latest.fetchedAtMs) / 1000);
-      log.warn('api.serving_stale_cache', { ageSeconds, durationMs });
+      log.warn('api.serving_stale_cache', { ageSeconds, durationMs: totalFailMs });
       res.setHeader('Cache-Control', 'public, max-age=60');
       res.statusCode = 200;
       return res.end(JSON.stringify({
@@ -1464,6 +2104,16 @@ module.exports._internals = {
   parseDailyPricePubPdf,
   selectActiveAndPrevious,
   getPakistanTodayYMD,
+  getPakistanIsoTimestamp,
   isValidFuelPrice,
-  fetchFromOfficialSources
+  fetchFromOfficialSources,
+  toFirestoreValue,
+  fromFirestoreValue,
+  fromFirestoreDocument,
+  readOfficialFuelSnapshotFromFirestore,
+  readOfficialFuelSnapshotCached,
+  writeOfficialFuelSnapshotToFirestore,
+  mergeDeduplicatedPriceHistory,
+  buildFirestoreSnapshotFromPayload,
+  convertFirestoreSnapshotToApiPayload
 };

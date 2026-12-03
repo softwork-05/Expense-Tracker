@@ -1,18 +1,13 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allows any authenticated user to read and write their data
-    // Admin (hyjano040@gmail.com) can also inspect all records
-    match /{document=**} {
-      allow read, write: if request.auth != null;
 
-    // 1. Admin Verification: Check by Admin Email (hyjano040@gmail.com) or optional Admin UID
+    // 1. Admin Verification: Verified email matching Admin Email (hyjano040@gmail.com)
     function isAdmin() {
-      return request.auth != null && (
-        (request.auth.token.email != null && request.auth.token.email.lower() == "hyjano040@gmail.com")
-        // Optional: Aap apni Firebase Auth wali Admin UID bhi yahan daal sakte hain:
-        // || request.auth.uid == "YAHAN_APNI_ADMIN_UID_DAALEIN"
-      );
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == "hyjano040@gmail.com";
     }
 
     // 2. Is Logged in
@@ -23,6 +18,12 @@ service cloud.firestore {
     // 3. Is Data Owner
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // 4. Car Mode payload ownership check (allows partial merge updates cleanly)
+    function isValidCarWrite(userId) {
+      return isOwner(userId)
+        && (!('userId' in request.resource.data) || request.resource.data.userId == userId);
     }
 
     // =========================================================================
@@ -49,30 +50,40 @@ service cloud.firestore {
 
       // Vehicles Subcollection (users/{userId}/vehicles/{vehicleId})
       match /vehicles/{vehicleId} {
-        allow read, write: if isOwner(userId) || isAdmin();
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidCarWrite(userId) || isAdmin();
       }
 
       // Car Fuel Refills Subcollection (users/{userId}/car_fuel/{fuelId})
       match /car_fuel/{fuelId} {
-        allow read, write: if isOwner(userId) || isAdmin();
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidCarWrite(userId) || isAdmin();
       }
 
       // Car Ride Earnings Subcollection (users/{userId}/car_earnings/{earnId})
       match /car_earnings/{earnId} {
-        allow read, write: if isOwner(userId) || isAdmin();
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidCarWrite(userId) || isAdmin();
       }
 
       // Car Dedicated Expenses Subcollection (users/{userId}/car_expenses/{expId})
       match /car_expenses/{expId} {
-        allow read, write: if isOwner(userId) || isAdmin();
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidCarWrite(userId) || isAdmin();
       }
 
-      // Car Maintenance & Reminders Subcollections
+      // Car Maintenance & Reminders & Odometer Subcollections
       match /car_maintenance/{maintId} {
-        allow read, write: if isOwner(userId) || isAdmin();
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidCarWrite(userId) || isAdmin();
       }
       match /car_reminders/{remId} {
-        allow read, write: if isOwner(userId) || isAdmin();
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidCarWrite(userId) || isAdmin();
+      }
+      match /car_odometer/{odoId} {
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidCarWrite(userId) || isAdmin();
       }
     }
 
@@ -113,6 +124,20 @@ service cloud.firestore {
       );
       // Sirf Admin hi deleted records ka audit log read ya inspect kar sakta hai
       allow read, write: if isAdmin();
+    }
+
+    // =========================================================================
+    // APP CONFIG: OFFICIAL PAKISTAN FUEL PRICES SNAPSHOT
+    // (Public GET allowed ONLY on official_fuel_prices; strictly Admin write)
+    // =========================================================================
+    match /app_config/official_fuel_prices {
+      allow get: if true;
+      allow create, update, delete: if isAdmin();
+
+      match /history/{historyId} {
+        allow read: if isAuthenticated();
+        allow create, update, delete: if isAdmin();
+      }
     }
 
   }

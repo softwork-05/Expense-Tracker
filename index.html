@@ -3095,6 +3095,10 @@
           <i class="fa-solid fa-users-gear"></i>
           <span>User Directory &amp; Accounts (<strong id="adminTabUserCount">0</strong>)</span>
         </button>
+        <button type="button" class="admin-tab-btn" id="adminTabFuelBtn" onclick="switchAdminTab('fuel')">
+          <i class="fa-solid fa-gas-pump"></i>
+          <span>Official Fuel Prices</span>
+        </button>
       </div>
 
       <!-- VIEW 1: MASTER TRANSACTIONS LEDGER -->
@@ -3224,6 +3228,174 @@
               <!-- Dynamically populated user rows -->
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- VIEW 4: OFFICIAL PAKISTAN FUEL PRICE MANAGEMENT (ADMIN ONLY) -->
+      <div id="adminFuelView" class="admin-view-container admin-fuel-view" style="display: none;">
+        <div class="admin-fuel-top-bar">
+          <div class="admin-fuel-status-summary">
+            <span class="admin-fuel-badge status-cached" id="adminFuelSyncStatusBadge">Loading...</span>
+            <span class="admin-fuel-meta-text">Effective: <strong id="adminFuelEffectiveDate">--</strong></span>
+            <span class="admin-fuel-meta-text">Last Verified Sync: <strong id="adminFuelLastSync">--</strong></span>
+            <span class="admin-fuel-meta-text">Source: <strong id="adminFuelSourceName">OGRA Pakistan</strong></span>
+            <a href="https://www.ogra.org.pk/district-pump-wise-oil-prices-2" target="_blank" rel="noopener noreferrer"
+              id="adminFuelNotifLink" class="admin-fuel-notif-link">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i> Official Notification
+            </a>
+          </div>
+          <div class="admin-fuel-action-btns">
+            <button type="button" class="btn-admin-refresh" id="adminFuelRefreshBtn" onclick="refreshAdminOfficialFuelPrices()">
+              <i class="fa-solid fa-rotate"></i> Refresh Official Prices
+            </button>
+            <input type="file" id="adminImportOgraPdfInput" accept=".pdf,application/pdf" style="display: none;"
+              onchange="handleAdminImportOgraPdf(this)">
+            <button type="button" class="btn-admin-secondary" onclick="triggerAdminImportOgraPdf()">
+              <i class="fa-solid fa-file-import"></i> Import Official Notification
+            </button>
+            <button type="button" class="btn-admin-primary" onclick="toggleAdminManualFuelForm()">
+              <i class="fa-solid fa-pen-to-square"></i> Manually Update Verified Prices
+            </button>
+          </div>
+        </div>
+
+        <!-- Snapshot Summary Cards -->
+        <div class="admin-fuel-cards-grid">
+          <div class="admin-fuel-stat-card">
+            <span>Petrol (MS) Applicable</span>
+            <strong id="adminFuelPetrolVal">Rs. -- /L</strong>
+            <small id="adminFuelPetrolDelta">--</small>
+          </div>
+          <div class="admin-fuel-stat-card">
+            <span>Diesel (HSD)</span>
+            <strong id="adminFuelDieselVal">Rs. -- /L</strong>
+            <small id="adminFuelDieselDelta">--</small>
+          </div>
+          <div class="admin-fuel-stat-card">
+            <span>Ex-Depot Base (MS / HSD)</span>
+            <strong id="adminFuelExDepotVal">Rs. -- /L</strong>
+            <small id="adminFuelExDepotDate">Effective: --</small>
+          </div>
+          <div class="admin-fuel-stat-card">
+            <span>Islamabad / Rawalpindi</span>
+            <strong id="adminFuelIsbVal">Rs. -- /L</strong>
+            <small>Sihala Depot</small>
+          </div>
+          <div class="admin-fuel-stat-card">
+            <span>Lahore Retail</span>
+            <strong id="adminFuelLahoreVal">Rs. -- /L</strong>
+            <small>Machike Depot</small>
+          </div>
+        </div>
+
+        <!-- Imported PDF Preview Box (Hidden until PDF imported) -->
+        <div id="adminImportedFuelPreviewBox" class="admin-fuel-import-box" style="display: none;">
+          <div class="admin-fuel-import-head">
+            <strong><i class="fa-solid fa-file-pdf"></i> Extracted Official OGRA PDF Notification Preview</strong>
+            <button type="button" class="btn-admin-close-inline" onclick="closeAdminImportedFuelPreview()">Cancel</button>
+          </div>
+          <p id="adminImportedFuelSummary" class="admin-fuel-import-summary"></p>
+          <div class="admin-fuel-manual-grid">
+            <div>
+              <label for="adminImportedNotifUrl">Official Notification URL / Reference (Required)</label>
+              <input type="url" id="adminImportedNotifUrl" placeholder="https://www.ogra.org.pk/download/...">
+            </div>
+            <div>
+              <label for="adminImportedEffectiveDate">Effective Date (PKT)</label>
+              <input type="date" id="adminImportedEffectiveDate">
+            </div>
+          </div>
+          <div style="margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <label class="admin-fuel-confirm-label">
+              <input type="checkbox" id="adminImportedConfirmChk">
+              I confirm these figures match the official OGRA Pakistan PDF notification.
+            </label>
+            <button type="button" class="btn-admin-primary" onclick="publishAdminImportedFuelSnapshot()">
+              <i class="fa-solid fa-cloud-arrow-up"></i> Publish Verified Notification to Firestore
+            </button>
+          </div>
+        </div>
+
+        <!-- Manual Verified Price Update Form -->
+        <form id="adminManualFuelForm" class="admin-fuel-manual-box" style="display: none;"
+          onsubmit="event.preventDefault(); submitAdminManualFuelUpdate();">
+          <div class="admin-fuel-import-head">
+            <strong><i class="fa-solid fa-shield-check"></i> Manually Update Verified Official Prices</strong>
+            <button type="button" class="btn-admin-close-inline" onclick="toggleAdminManualFuelForm(false)">Close</button>
+          </div>
+          <p class="admin-fuel-manual-note">
+            Use only verified official Government of Pakistan / OGRA notification figures when automatic sync is unavailable. Existing fuel logs remain unchanged.
+          </p>
+          <div class="admin-fuel-manual-grid">
+            <div>
+              <label for="adminManPetrol">Petrol (MS) Price (Rs./L) *</label>
+              <input type="number" id="adminManPetrol" step="0.01" min="50" max="1200" required placeholder="e.g. 313.56">
+            </div>
+            <div>
+              <label for="adminManDiesel">Diesel (HSD) Price (Rs./L)</label>
+              <input type="number" id="adminManDiesel" step="0.01" min="50" max="1200" placeholder="e.g. 344.56">
+            </div>
+            <div>
+              <label for="adminManExDepot">Ex-Depot Petrol (Rs./L)</label>
+              <input type="number" id="adminManExDepot" step="0.01" min="50" max="1200" placeholder="e.g. 310.00">
+            </div>
+            <div>
+              <label for="adminManIsb">Islamabad / Rwp Retail (Rs./L)</label>
+              <input type="number" id="adminManIsb" step="0.01" min="50" max="1200" placeholder="e.g. 313.56">
+            </div>
+            <div>
+              <label for="adminManLahore">Lahore Retail (Rs./L)</label>
+              <input type="number" id="adminManLahore" step="0.01" min="50" max="1200" placeholder="e.g. 313.46">
+            </div>
+            <div>
+              <label for="adminManEffDate">Effective Date (PKT) *</label>
+              <input type="date" id="adminManEffDate" required>
+            </div>
+            <div>
+              <label for="adminManSourceName">Official Source Name *</label>
+              <input type="text" id="adminManSourceName" required value="OGRA Pakistan" placeholder="OGRA Pakistan / Petroleum Division">
+            </div>
+            <div>
+              <label for="adminManNotifRef">Official Notification URL / Reference *</label>
+              <input type="text" id="adminManNotifRef" required placeholder="https://www.ogra.org.pk/download/... or SRO Reference">
+            </div>
+          </div>
+          <div style="margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <label class="admin-fuel-confirm-label">
+              <input type="checkbox" id="adminManConfirmChk">
+              I verify these prices came from an official OGRA / Govt publication.
+            </label>
+            <button type="submit" class="btn-admin-primary" id="adminManSubmitBtn">
+              <i class="fa-solid fa-floppy-disk"></i> Save Official Snapshot to Firestore
+            </button>
+          </div>
+        </form>
+
+        <!-- Regional Prices & History Two-Column Split -->
+        <div class="admin-fuel-split">
+          <div class="admin-fuel-panel">
+            <h4><i class="fa-solid fa-map-location-dot"></i> Regional &amp; Depot Retail Prices</h4>
+            <div id="adminFuelRegionalGrid" class="admin-fuel-regional-grid">
+              <span style="color: #94a3b8; font-size: 0.8rem;">No regional breakdown loaded yet.</span>
+            </div>
+          </div>
+          <div class="admin-fuel-panel">
+            <h4><i class="fa-solid fa-clock-rotate-left"></i> Verified Official Price History</h4>
+            <div class="admin-table-scroll" style="max-height: 230px;">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Effective Date</th>
+                    <th>Petrol</th>
+                    <th>Diesel</th>
+                    <th>Ex-Depot</th>
+                    <th>Basis &amp; Source</th>
+                  </tr>
+                </thead>
+                <tbody id="adminFuelHistoryBody"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
